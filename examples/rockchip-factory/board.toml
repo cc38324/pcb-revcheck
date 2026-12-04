@@ -1,0 +1,115 @@
+# Engineering review project. Only selected test and identified terminal nets are bonded.
+[project]
+name = "RK3588_RK806_Factory_Review"
+schematic = "Rockchip 功能块核验"
+time = "2026-12-04 12:00:00"
+
+[schematic]
+layout = "pages"
+
+[board]
+outline = [[0,0],[67,0],[67,55],[0,55]]
+layers = 4
+stackup = "JLC04161H-3313" # rule wiring fixture, not a product BGA stack-up
+
+[[blocks]]
+name = "SOC"
+title = "RK3588 SoC / pin evidence"
+regions = [[3,12,40,51]]
+
+[[blocks]]
+name = "PMIC"
+title = "RK806-1 / BUCK, LDO, bus and sequence"
+regions = [[42,13,64,51]]
+
+[[blocks]]
+name = "CHECK"
+title = "USB and backside decoupling rule bindings"
+regions = [[2,2,64,11]]
+
+[[symbols]]
+name = "USB_FIXTURE"
+designator = "J"
+ic = true
+left = [["1","DP"],["2","DM"]]
+
+[[symbols]]
+name = "DECOUPLING_FIXTURE"
+designator = "C"
+left = [["1","1"]]
+right = [["2","2"]]
+
+[[footprints]]
+name = "USB_FIXTURE_PADS"
+designator = "J"
+outline = [-0.45,-0.55,0.9,1.1]
+pads = [["1",0,0.24,0.3,0.3],["2",0,-0.24,0.3,0.3]]
+
+[[footprints]]
+name = "BYPASS_DIRECT_DEMO"
+designator = "C"
+outline = [-0.33,-0.24,0.66,1.13]
+pads = [["1",0,0,0.30,0.28],["2",0,0.65,0.30,0.28]]
+patch = {"2" = {connectMode = "DIRECT"}}
+
+[[footprints]]
+name = "BYPASS_RELIEF_DEMO"
+designator = "C"
+outline = [-0.33,-0.24,0.66,1.13]
+pads = [["1",0,0,0.30,0.28],["2",0,0.65,0.30,0.28]]
+patch = {"2" = {connectMode = "DIVERGENCE", spokeSpace = 7, spokeWidth = 5, spokeAngle = 0}}
+
+[[parts]]
+ref = "U1"
+part = "RK3588_FACTORY_DRAFT"
+value = "RK3588 Audit Draft"
+group = "SOC"
+pcb = [23,32]
+nets = {"AL12"="TYPEC0_OTG_DP","AM12"="TYPEC0_OTG_DM","AD18"="VDD_LOGIC","AE18"="GND"}
+
+[[parts]]
+ref = "U2"
+part = "RK806-1_FACTORY_DRAFT"
+value = "RK806-1 Audit Draft"
+group = "PMIC"
+pcb = [49,32]
+nets = {"69"="GND"}
+
+[[parts]]
+ref = "J1"
+sym = "USB_FIXTURE"
+fp = "USB_FIXTURE_PADS"
+value = "USB2 rule binding only"
+group = "CHECK"
+pcb = [9,6]
+nets = {"1" = "TYPEC0_OTG_DP","2" = "TYPEC0_OTG_DM"}
+
+[[parts]]
+ref = "C1"
+sym = "DECOUPLING_FIXTURE"
+fp = "BYPASS_DIRECT_DEMO"
+value = "100nF"
+group = "CHECK"
+pcb = [23.7,27.775]
+side = "bottom"
+nets = {"1" = "VDD_LOGIC","2" = "GND"}
+
+[[parts]]
+ref = "C2"
+sym = "DECOUPLING_FIXTURE"
+fp = "BYPASS_RELIEF_DEMO"
+value = "100nF"
+group = "CHECK"
+pcb = [25,27.775]
+side = "bottom"
+nets = {"1" = "VDD_LOGIC","2" = "GND"}
+
+[[pours]]
+net = "GND"
+layer = 2
+rect = [22.85,26.50,2.7,1.0]
+
+[[texts]]
+text = "ENGINEERING REVIEW - DO NOT FAB"
+at = [33.5,50]
+size = 1.5

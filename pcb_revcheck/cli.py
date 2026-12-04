@@ -19,6 +19,10 @@ def main(argv: list[str] | None = None) -> int:
         return cad_main(argv[1:])
     if argv[:1] == ["dfm"]:
         return _dfm(argv[1:])
+    if argv[:1] == ["factory"]:
+        from .factory.cli import main as factory_main
+
+        return factory_main(argv[1:])
     if argv[:1] == ["compare"]:
         argv = argv[1:]
     return _compare(argv)
@@ -27,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
 def _compare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化",
-        epilog="其他命令：pcb-revcheck dfm --help（制造检查）、pcb-revcheck cad --help（CAD 查图）",
+        epilog="其他命令：dfm（制造检查）、cad（CAD 查图）、factory（锁定资料建库和规则）",
     )
     parser.add_argument("before", type=Path, help="基线 .eprj3、工程目录或 .epcb2")
     parser.add_argument("after", type=Path, help="新版 .eprj3、工程目录或 .epcb2")

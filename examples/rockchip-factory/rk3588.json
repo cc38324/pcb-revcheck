@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "rk3588",
+  "maker": "Rockchip",
+  "mpn": "rk3588",
+  "layout": "bga-dual",
+  "catalog": {
+    "lcsc": "C5156490",
+    "symbol": "RK3588_C5156490",
+    "footprint": "FCBGA-1088_L23.0-W23.0-P0.65-TL_RK3588"
+  },
+  "datasheet": {
+    "file": "rk3588-datasheet-v2.2.pdf",
+    "revision": "2.2",
+    "url": "https://rockchip.fr/RK3588%20datasheet%20V2.2.pdf",
+    "sha256": "7c52fa9fdb91f234325c1a560e186e09730b9624d6503512d7d8e163a2305c32",
+    "pin_pages": [
+      22,
+      30
+    ],
+    "bottom_picture": {
+      "page": 21,
+      "pixels": [
+        669,
+        482
+      ],
+      "a1_px": [
+        69.5,
+        430
+      ],
+      "last_px": [
+        383.1,
+        115.9
+      ]
+    }
+  },
+  "crosscheck": {
+    "file": "rk3588-datasheet-v1.9.pdf",
+    "revision": "1.9",
+    "url": "https://rockchip.fr/RK3588%20datasheet%20V1.9.pdf",
+    "sha256": "a4ac6b031abeee9e9c4357a840df796939211bb38dd461f9f672ad2ab02ac3d5",
+    "pin_pages": [
+      20,
+      28
+    ]
+  },
+  "pinout": {
+    "file": "rk3588-pinout-v1.1.xlsx",
+    "revision": "1.1",
+    "url": "https://raw.githubusercontent.com/mfkiwl/RK3588-custom/master/RK3588%E7%A1%AC%E4%BB%B6%E8%AE%BE%E8%AE%A1%E8%B5%84%E6%96%99/RK3588%20%26%20RK3588S/RK3588/01_Official%20Release/01_Common%20Document/RK3588_PinOut_V1.1_20220922.xlsx",
+    "sha256": "dd454f183bb33e586908710e0b0d392c7e58cf8fae68aa100d67e85a287de385"
+  },
+  "reference": {
+    "file": "radxa-rock5b-schematic-v2.20.pdf",
+    "revision": "ROCK 5B v2.20",
+    "url": "https://dl.radxa.com/rock5/5b/docs/hw/radxa_rock_5b_schematic_v2.20.pdf",
+    "sha256": "522d4f91b6891e0edb5fa9e8675096c7b6f26d1aeec5d609a1a59e6981eb1871",
+    "page": 14,
+    "anchors": [
+      "AL12",
+      "AM12",
+      "TYPEC0_USB20_OTG_DP",
+      "TYPEC0_USB20_OTG_DM"
+    ]
+  },
+  "package": {
+    "mark": "FCBGA1088L",
+    "body_x_mm": [
+      22.9,
+      23,
+      23.15
+    ],
+    "body_y_mm": [
+      22.9,
+      23,
+      23.15
+    ],
+    "height_mm": [
+      1.727,
+      1.885,
+      2.043
+    ],
+    "standoff_mm": [
+      0.2,
+      0.25,
+      0.3
+    ],
+    "pitch_mm": 0.65,
+    "ball_mm": [
+      0.31,
+      0.36,
+      0.41
+    ],
+    "catalog_land_mm": 0.3,
+    "dimension_source": "RK3588 Rev 2.2 図2-5 PDF p22，人工读图后与 1.9 的同图比对"
+  },
+  "unused": {
+    "url": "https://dl.xkwy2018.com/downloads/RK3588/01_Official%20Release/01_Common%20Document/RK3588%20Methods%20for%20Processing%20Unused%20Pins_V1.0_20211228.xlsx",
+    "sha256": "f07b97245b8a8ea08115f4e69dbb111f90066bce6a886ee1a63d062e3e7cc1d7",
+    "file": "rk3588-unused-pins-v1.0.xlsx",
+    "revision": "1.0",
+    "sheet": "02.Methods for Processing Unusd",
+    "unit": null
+  },
+  "package_length": {
+    "url": "https://dl.xkwy2018.com/downloads/RK3588/01_Official%20Release/01_Common%20Document/RK3588_Package_PinLength_V1.0_20211228_EN.xlsx",
+    "sha256": "5faee60b2d0e5fc0832470b2fb3a30bf494265b7e294dffe882e3c6e5ea9efa6",
+    "file": "rk3588-pin-length-v1.0.xlsx",
+    "revision": "1.0",
+    "sheet": "RK3588 Package Pin Length",
+    "unit": "um"
+  }
+}

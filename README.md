@@ -42,6 +42,12 @@ python -m pcb_revcheck before after --expect expected.json --dfm --json
 
 对已确认需要直连的地焊盘，可在制造规则添加 `[[dfm.ground_exceptions]]`，每条精确写 `ref`、`pad`、`net`、`layer` 和 `reason`。例如 RK3588 背面去耦的地焊盘只绑定指定实例和铜层，同封装其他器件、同一器件其他焊盘或其他铜层仍检查十字热隔离。例外只接受明确直连，目标错误、无同网铺铜或仍为热隔离时会报错。通过的例外和依据会写入报告。
 
+## 复杂芯片建库与规则工厂
+
+使用 `python -m pcb_revcheck factory` 按锁定版本抓取供货库和芯片资料，读出脚表、功能块与机械证据，生成并读回 EasyEDA 专业版草稿库。现有 **RK3588 非 S** 和 **RK806-1** 两份真实配置，前者核对 1088 球和复用记录，后者拆 15 个符号单元并核验 9 窗 EP 钢网草案。
+
+`factory apply-rules` 在副本按位号、焊盘和极性绑定网络，写入原生差分对与规则。阻抗目标、严格长度边界、定点去耦、热工况和 GND 例外随工程保存并由 `factory check-rules` 读取。没有走线或实际工况时可交付草稿，不能报生产通过。复现和参数见 [Rockchip 工厂样例](examples/rockchip-factory/README.md)。
+
 ## CAD 查图
 
 ```powershell

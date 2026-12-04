@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "intent": "validation_only",
+  "ground_nets": [
+    "GND"
+  ],
+  "ground_exceptions": [
+    {
+      "ref": "C1",
+      "pad": "2",
+      "net": "GND",
+      "layer": 2,
+      "reason": "Rockchip RK3588 硬件设计指南 V1.3 §4.3.2 PDF p267，芯片背面指定去耦电容的地焊盘用实连铜"
+    }
+  ],
+  "pairs": [
+    {
+      "name": "TYPEC0_OTG",
+      "rule": "RK3588_USB2",
+      "positive": {
+        "ref": "U1",
+        "pad": "AL12",
+        "net": "TYPEC0_OTG_DP"
+      },
+      "negative": {
+        "ref": "U1",
+        "pad": "AM12",
+        "net": "TYPEC0_OTG_DM"
+      },
+      "target_ohm": 90,
+      "relative_tolerance": 0.1,
+      "skew_lt_mm": 0.508,
+      "length_lt_mm": 152.4,
+      "max_vias_per_net": 6,
+      "gap_mm": 0.15,
+      "width_min_mm": 0.11,
+      "source": "Rockchip RK3588 Hardware Design Guide CN V1.3 PDF p255 Table 3-24 USB2；Radxa ROCK 5B v2.20 PDF p14 P/N。线宽下限和间距仅为四层验证夹具输入。"
+    }
+  ],
+  "decoupling": [
+    {
+      "supply": {
+        "ref": "U1",
+        "pad": "AD18",
+        "net": "VDD_LOGIC"
+      },
+      "return": {
+        "ref": "U1",
+        "pad": "AE18",
+        "net": "GND"
+      },
+      "cap_power": {
+        "ref": "C1",
+        "pad": "1",
+        "net": "VDD_LOGIC"
+      },
+      "cap_ground": {
+        "ref": "C1",
+        "pad": "2",
+        "net": "GND"
+      },
+      "opposite_side": true,
+      "source": "Rockchip RK3588 Hardware Design Guide CN V1.3 PDF p200?201 ?3.4.2.6???????????????????"
+    }
+  ],
+  "thermal": [
+    {
+      "ref": "U1",
+      "absolute_tj_lt_c": 125,
+      "theta_jc_c_per_w": 0.12,
+      "source": "Rockchip RK3588 Datasheet Rev 2.2 PDF p37 ?4.1?4.2???????????????????????????????"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "rk806-1",
+  "maker": "Rockchip",
+  "mpn": "rk806-1",
+  "layout": "qfn-lead",
+  "catalog": {
+    "lcsc": "C5156483",
+    "symbol": "RK806-1_C5156483",
+    "footprint": "QFN-68_L7.0-W7.0-P0.35-BL-EP5.5"
+  },
+  "datasheet": {
+    "file": "rk806-datasheet-v1.4.pdf",
+    "revision": "1.4",
+    "url": "https://rockchip.fr/RK806%20datasheet%20V1.4.pdf",
+    "sha256": "8484b7bf97a7f616651343d269a2c7dbca632c017802af859226bda83f3ba3ac",
+    "pin_pages": [
+      15,
+      16
+    ]
+  },
+  "crosscheck": {
+    "file": "rk806-datasheet-v1.2.pdf",
+    "revision": "1.2",
+    "url": "https://atta.szlcsc.com/upload/public/pdf/source/20240425/982CF4463F9E9FC83DEC55AEFBEFC8F6.pdf",
+    "sha256": "af27a99518f1a51d774d97061bd0071fd29b3d6558d11434a3a53aa32f9e9998",
+    "pin_name_right_pt": 192,
+    "pin_pages": [
+      14,
+      16
+    ]
+  },
+  "reference": {
+    "file": "radxa-rock5b-schematic-v2.20.pdf",
+    "revision": "ROCK 5B v2.20",
+    "url": "https://dl.radxa.com/rock5/5b/docs/hw/radxa_rock_5b_schematic_v2.20.pdf",
+    "sha256": "522d4f91b6891e0edb5fa9e8675096c7b6f26d1aeec5d609a1a59e6981eb1871",
+    "page": 22,
+    "anchors": [
+      "U2200A",
+      "U2200B",
+      "U2200C",
+      "PMIC_SW1",
+      "PMIC_SW10",
+      "PMIC_PWR_CTRL3"
+    ]
+  },
+  "package": {
+    "mark": "QFN68 7x7",
+    "body_mm": 7,
+    "pitch_mm": 0.35,
+    "ep_pad": "69",
+    "ep_mm": [
+      5.39,
+      5.49,
+      5.59
+    ],
+    "catalog_land_mm": 5.5
+  },
+  "trial_stencil": {
+    "rows": 3,
+    "columns": 3,
+    "window_x_mm": 1.36,
+    "window_y_mm": 1.36,
+    "web_mm": 0.32,
+    "foil_mm": 0.1,
+    "coverage_min": 0.5,
+    "coverage_max": 0.6,
+    "area_ratio_min": 0.66,
+    "margin_mm": 0.2,
+    "process_status": "trial",
+    "via_keepouts_mm": []
+  }
+}
