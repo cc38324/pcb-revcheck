@@ -63,7 +63,7 @@ class PageSource:
 PROJECT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
-def write_seed(base,plan,cat):
+def write_seed(base,plan,cat,*,display_name=None):
     name=plan["project"]
     if base.exists() or base.name!=name or not PROJECT_NAME.fullmatch(name):
         raise ValueError("output must be a new ASCII directory named after the plan's project")
@@ -114,7 +114,7 @@ def write_seed(base,plan,cat):
         for key in sorted(refs):s.library(key,lib[key]["rows"])
         (layout/(title+".esch2")).write_text("".join(s.text),encoding="utf-8",newline="\n")
     index=base/(name+".eprj3")
-    proj={"name":name,"owner_uuid":pid,"creator_uuid":pid,"created_at":dt,"updated_at":dt,
+    proj={"name":display_name or name,"owner_uuid":pid,"creator_uuid":pid,"created_at":dt,"updated_at":dt,
           "modifier_uuid":pid,"content":"","archive":False,"cbb_project":0,"thumb":"",
           "ticket":1,"g_ticket":1,"boards":[],"block_symbol_attrs_groups":{},"default_sheet":"",
           "branch_uuid":pid,"pcb_count":0,"format":"folder","config":{"defaultSheet":"","settings":{}},
@@ -246,6 +246,19 @@ const n=JSON.parse(await f.text());
 const p=Object.values(n.components||{}).filter(c=>c.props.Designator);
 return {parts:p.map(c=>c.props.Designator),pins:p.flatMap(c=>Object.entries(c.pinInfoMap||{}).
         filter(([k,v])=>v.net).map(([k,v])=>[c.props.Designator,k,v.net]))};
+"""
+
+ERC="""
+if (typeof eda.sch_Drc?.check !== 'function') return {available:false};
+const raw = await eda.sch_Drc.check(true,false,true);
+if (typeof raw === 'boolean') return {available:true,passed:raw,mode:'boolean'};
+if (!Array.isArray(raw)) return {available:true,passed:null,mode:'unrecognized'};
+const counts={};
+for(const x of raw) {
+  const name=String(x.errorType ?? x.ruleName ?? x.code ?? x.errorCode ?? x.type ?? 'unclassified');
+  counts[name]=(counts[name] ?? 0)+1;
+}
+return {available:true,passed:raw.length===0,mode:'details',count:raw.length,counts,first:raw.slice(0,12)};
 """
 
 STYLE="""
@@ -418,16 +431,26 @@ def saved_drawing(pg,path):
             'visible_net_labels':named,'native_wires':sum(k=='WIRE' for k,_,_ in rows)}
 
 
-def verify_project(plan,data,index,bridge,report):
+def verify_project(plan,data,index,bridge,report,*,contest_title=None,erc=False):
     docs=pages(index)
     report['pages']=[]
     for pg,(title,_,file) in zip(plan['pages'],docs,strict=True):
         if title!=pg['name']:raise ValueError(f'wrong saved page: {title}, expected {pg["name"]}')
-        report['pages'].append({'page':title,'direct_block_wires':pg['local_wires'],**saved_drawing(pg,file)})
+        result={'page':title,'direct_block_wires':pg['local_wires'],**saved_drawing(pg,file)}
+        if contest_title:
+            rows=page_rows(documents(file))
+            found={b.get("value",b.get("text")) for k,_,b in rows if k=="TEXT"}
+            result["contest_title_match"]=set(contest_lines(contest_title))<=found
+        report['pages'].append(result)
     with bridge.session(index):
         ctx=bridge.open_page(docs[0][1],len(docs))
         report['editor']=ctx['version']
         actual=bridge.on(ctx,docs[0][1],NETLIST)
+        if erc:
+            try:
+                report["native_erc"]=bridge.on(ctx,docs[0][1],ERC)
+            except RuntimeError as exc:
+                report["native_erc"]={"available":False,"error":str(exc)}
     json_write(bridge.where/'native-netlist.json',actual)
     expected={(r['ref'],p):n for r in data['parts'] for p,n in r['nets'].items()}
     pin=map_nets(actual)
@@ -448,14 +471,21 @@ def verify_project(plan,data,index,bridge,report):
                                    and p['symbol_clearance_match']
                                    for p in report['pages']), 'project':index.name})
     report['ok']=(report['same_parts'] and not d and actual_nc==planned_nc
-                  and report['placement_match'] and report['native_drawing_match'])
+                  and report['placement_match'] and report['native_drawing_match']
+                  and all(p.get("contest_title_match",True) for p in report["pages"]))
     print(f'原生读回 {len(pin)} 个接网引脚，差异 {len(d)} 处',flush=True)
 
 
-def draw_layout(plan,data,catalog,base,cli):
-    index=write_seed(base,plan,catalog)
-    tmp=base/"cli-audit"
-    tmp.mkdir()
+def contest_lines(name):
+    return ["项目名称 "+name,"嘉立创AI驱动硬件开发","工具生态热身赛。参赛人 陈晶"]
+
+
+def draw_layout(plan,data,catalog,base,cli,*,audit_dir=None,contest_title=None,erc=False):
+    if contest_title and (len(contest_title)>35 or any(c in contest_title for c in "\r\n")):
+        raise ValueError("contest title must be a short single-line project name")
+    index=write_seed(base,plan,catalog,display_name=contest_title)
+    tmp=audit_dir or base/"cli-audit"
+    tmp.mkdir(parents=True)
     bridge=Bridge(cli,tmp)
     docs=pages(index)
     out={"parts":plan["parts"],"pins":plan["connected_pins"],"pages":[]}
@@ -495,13 +525,21 @@ def draw_layout(plan,data,catalog,base,cli):
                     x,y,r,d=b["frame"]
                     rbox.append([x,h-y,r-x,d-y])
                     headings.append({"x":x+10,"y":h-y-15,"text":b["title"],"size":11})
-                rbox.append([pg["width"]-330,87,302,57])
-                headings.append({"x":pg["width"]-319,"y":69,"text":plan["project"],"size":12})
-                headings.append({"x":pg["width"]-319,"y":49,"text":f"{title} / {len(docs)}    {plan['paper']}","size":9})
+                for k,note in enumerate(dict.fromkeys(b["note"] for b in pg["blocks"] if b.get("note"))):
+                    headings.append({"x":33,"y":82-18*k,"text":note,"size":9})
+                if contest_title:
+                    rbox.append([pg["width"]-445,104,417,78])
+                    x=pg["width"]-433
+                    for j,txt in enumerate([*contest_lines(contest_title),f"{title} / {len(docs)}    {plan['paper']}"]):
+                        headings.append({"x":x,"y":88-17*j,"text":txt,"size":12 if j==0 else 9})
+                else:
+                    rbox.append([pg["width"]-330,87,302,57])
+                    headings.append({"x":pg["width"]-319,"y":69,"text":plan["project"],"size":12})
+                    headings.append({"x":pg["width"]-319,"y":49,"text":f"{title} / {len(docs)}    {plan['paper']}","size":9})
                 bridge.on(ctx,uuid,ANNOTATE,{"boxes":rbox,"titles":headings})
             if not file.is_file():raise RuntimeError(f"page was not persisted: {file}")
             print(f"{title} 保存，{len(ids)} 组导线",flush=True)
-        verify_project(plan,data,index,bridge,out)
+        verify_project(plan,data,index,bridge,out,contest_title=contest_title,erc=erc)
     except Exception as e:
         out["ok"]=False
         out["error"]=str(e)
@@ -518,6 +556,9 @@ def main():
     p.add_argument("--catalog",type=Path)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--cli",default="lceda-pro")
+    p.add_argument("--audit-dir",type=Path,help="单独保存给定此次运行的 CLI 验收目录")
+    p.add_argument("--contest-title",help="为每页生成并验证比赛图签的实际项目名称")
+    p.add_argument("--erc",action="store_true",help="同时记录官方客户端 ERC 能力及结果")
     p.add_argument("--verify-only",action="store_true",help="重开已有的 --out 工程验收，不重新画图")
     a=p.parse_args()
     if not a.verify_only and a.catalog is None:p.error("画图需要 --catalog")
@@ -530,15 +571,17 @@ def main():
                 raise ValueError('待验收目录名须和计划中的项目名一致')
             index=base/(plan['project']+'.eprj3')
             if not index.is_file():raise ValueError(f"找不到待验收的工程 {index}")
-            log=Path(tempfile.mkdtemp(prefix='cli-recheck-',dir=base))
+            log=a.audit_dir.resolve() if a.audit_dir else Path(tempfile.mkdtemp(prefix='cli-recheck-',dir=base))
+            if a.audit_dir:log.mkdir(parents=True,exist_ok=False)
             out={'ok':False,'parts':plan['parts'],'pins':plan['connected_pins']}
             try:
-                verify_project(plan,data,index,Bridge(exe,log),out)
+                verify_project(plan,data,index,Bridge(exe,log),out,contest_title=a.contest_title,erc=a.erc)
             finally:
                 json_write(log/'verification.json',out)
                 print(f"验收报告 {log/'verification.json'}")
             sys.exit(0 if out['ok'] else 1)
-        sys.exit(0 if draw_layout(plan,data,read_json(a.catalog),base,exe) else 1)
+        sys.exit(0 if draw_layout(plan,data,read_json(a.catalog),base,exe,audit_dir=a.audit_dir,
+                                  contest_title=a.contest_title,erc=a.erc) else 1)
     except (RuntimeError,ValueError,OSError) as e:
         print(str(e),file=sys.stderr)
         sys.exit(2)

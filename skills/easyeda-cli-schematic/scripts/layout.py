@@ -75,11 +75,12 @@ def functional_groups(parts,spec):
         for net in set(p["nets"].values()):
             net_refs[net].add(p["ref"])
     for g in spec:
-        checked_keys(g,("id","title","anchors","members","net_patterns","new_page"),"functional group")
+        checked_keys(g,("id","title","anchors","members","unit_members","net_patterns","new_page","note"),"functional group")
         key=g["id"]
         anchors=g.get("anchors",[])
         domain=g.get("net_patterns",[])
-        if not key or key=="unassigned" or key in names or not g["title"] or not (anchors or domain):
+        if not key or key=="unassigned" or key in names or not g["title"] or not (
+                anchors or domain or g.get("unit_members")):
             raise ValueError(f"invalid group {key!r}")
         names[key]=g["title"]
         patterns[key]=domain
@@ -271,6 +272,15 @@ def plan(data,catalog,rules):
     spacing=opt["gap"]+opt["grid"]
     orders,owner=functional_groups(data["parts"],opt.get("groups",[]))
     group_opts={g["id"]:g for g in opt.get("groups",[])}
+    unit_ids={f"{p['ref']}/{u['unit']}" for p in data["parts"] for u in p["units"]}
+    unit_owner={}
+    for g in opt.get("groups",[]):
+        if "note" in g and (not isinstance(g["note"],str) or "\n" in g["note"]):
+            raise ValueError(f"{g['id']}: expected a one-line sheet note")
+        for name in g.get("unit_members",[]):
+            if name not in unit_ids or name in unit_owner:
+                raise ValueError(f"unknown or repeated unit assignment {name}")
+            unit_owner[name]=g["id"]
     grouped=defaultdict(list)
     global_pins=defaultdict(list)
     part_map={p["ref"]:p for p in data["parts"]}
@@ -286,7 +296,7 @@ def plan(data,catalog,rules):
     for comp in data["parts"]:
         for unit in comp["units"]:
             d=describe(comp,unit,ds,opt)
-            grouped[owner[comp["ref"]]].append(d)
+            grouped[unit_owner.get(d["id"],owner[comp["ref"]])].append(d)
             variants[d["id"],0,False]=d
             for pin in d["pins"]:
                 if pin["net"]: global_pins[pin["net"]].append((d["id"],pin["pin"]))
@@ -324,6 +334,8 @@ def plan(data,catalog,rules):
                 page=new()
                 y=m
             block={"group":key,"title":title+("（续）" if pos else ""),"units":[],"_cells":[],"circuits":[]}
+            if group_opts.get(key,{}).get("note"):
+                block["note"]=group_opts[key]["note"]
             start=y
             y+=30
             used_w=0
