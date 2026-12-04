@@ -1,6 +1,19 @@
 # pcb-revcheck · PCB 改版验收
 
-离线核对嘉立创 EDA 专业版 PCB 的改版网表和制造约束。比较与制造检查仅使用 Python 标准库，不需要启动 EDA。
+离线核对嘉立创 EDA 专业版 PCB 的改版网表和制造约束。比较与制造检查仅使用 Python 标准库，不需要启动 EDA。另有统一 Skill 将参考工程、原理图生成、建库、改版和仿真串起来。
+
+## 嘉立创多工程工厂
+
+使用 [easyeda-project-factory](skills/easyeda-project-factory/SKILL.md) 在嘉立创 EDA 专业版原工程中管理派生开发。新建工程时立刻初始化独立 Git 并提交基线。编辑、按功能复用、机械导入和改版在原目录主分支完成，不创建工程镜像、任务分支或额外 worktree。
+
+```powershell
+$factory = "skills/easyeda-project-factory/scripts/eda_factory.py"
+python $factory project-init E:/project/Controller-Rev2 --name "控制器二代"
+python $factory project-status E:/project/Controller-Rev2
+python $factory project-review E:/project/Controller-Rev2 --base HEAD
+```
+
+`project-init` 用原生文件创建原理图和 PCB，并通过嘉立创官方 CLI 验证后提交。历史比对直接读 Git 对象，不签出基线。原理图和铜通过官方接口或编辑器在目标工程内改动，脚本可做机械导入、DFM、线性电路仿真、手册取证和库存复查。[原工程工作流](skills/easyeda-project-factory/references/assembly.md)
 
 ## 快速运行
 
@@ -44,9 +57,9 @@ python -m pcb_revcheck before after --expect expected.json --dfm --json
 
 ## 复杂芯片建库与规则工厂
 
-使用 `python -m pcb_revcheck factory` 按锁定版本抓取供货库和芯片资料，读出脚表、功能块与机械证据，生成并读回 EasyEDA 专业版草稿库。现有 **RK3588 非 S** 和 **RK806-1** 两份真实配置，前者核对 1088 球和复用记录，后者拆 15 个符号单元并核验 9 窗 EP 钢网草案。
+用工厂 Skill 的 `datasheet fetch` 和 `datasheet audit` 核对锁定版本的脚表、功能块与机械证据。现有 **RK3588 非 S** 和 **RK806-1** 两份真实配置，前者用于核对 1088 球及复用记录，后者包含 15 个功能单元及 9 窗 EP 钢网草稿参数。
 
-`factory apply-rules` 在副本按位号、焊盘和极性绑定网络，写入原生差分对与规则。阻抗目标、严格长度边界、定点去耦、热工况和 GND 例外随工程保存并由 `factory check-rules` 读取。没有走线或实际工况时可交付草稿，不能报生产通过。复现和参数见 [Rockchip 工厂样例](examples/rockchip-factory/README.md)。
+用目标工程中的实际位号、焊盘和极性绑定原生和外部规则。没有实际走线、叠层或工况时不能报生产通过。资料版本与参数见 [Rockchip 工厂样例](examples/rockchip-factory/README.md)。
 
 ## CAD 查图
 
@@ -66,25 +79,25 @@ python -m pcb_revcheck cad inspect drawing.dwg --dwg-converter "C:/tools/libredw
 ### 导入板边与安装孔
 
 ```powershell
-python -m pcb_revcheck cad import tests/fixtures/cad/mechanical.dxf path/to/project --replace-outline -o out/mechanical-check
-python -m pcb_revcheck dfm out/mechanical-check --rules tests/fixtures/dfm/defaults.toml
+python -m pcb_revcheck cad import tests/fixtures/cad/mechanical.dxf path/to/project --in-place
+python -m pcb_revcheck dfm path/to/project --rules tests/fixtures/dfm/defaults.toml
 ```
 
-打开输出目录中保留原名称的 `.eprj3` 索引即可查看副本。也可用 `-o out/mechanical-check.epcb2` 只生成 PCB 文件。已有板边时需要 `--replace-outline`；只导入安装孔时保留原板边。原工程和图纸不改写，输出必须是新路径且不放在输入工程里。
+原位导入须使用已纳入 Git 的原工程主分支，只修改目标 PCB 和索引。图纸原件不改动。已有板边且要替换时加 `--replace-outline`。只导入安装孔时保留原板边。核对 `git diff` 后再提交。
 
 - 一个外板框和内部切口写入板边层。不能导入未闭合、自交或相接的轮廓及多个外板框。
 - 金属化与非金属化安装孔分别写成 `plated: true` 和 `plated: false` 的多层钻孔焊盘。PTH 默认单边铜焊环 0.3 mm，可用 `--pth-annular-mm` 调整，默认不接网。NPTH 不加铜焊环。
 - 相同孔位、孔径和金属化的现有圆孔会复用。冲突、穿边或重叠时停止。CAD 坐标默认与 PCB 的 Y 向上一致，可先 `--rotate-deg` 再 `--offset-mm X Y` 对齐，并用相同参数预览。
-- 修改机械几何会清理已有铺铜填充缓存，但保留铺铜定义。打开副本后重建覆铜并运行完整 DRC，尤其核对新增孔对走线和铜面的影响。
+- 修改机械几何会清理已有铺铜填充缓存，但保留铺铜定义。在原工程重建覆铜并运行完整 DRC，尤其核对新增孔对走线和铜面的影响。
 
 ## 文件格式与范围
 
 - 按位号和焊盘号对比逻辑网络分配。不同版本的内部记录 ID 可以不同。
 - 支持嘉立创/EasyEDA 专业版文件夹工程、`.epcb2` 内嵌封装和复合 ID。按文档及归一化 ID 归并记录，较大 ticket 优先，同票时按 V3 取较大的 client。比较和 DFM 都不修改输入。
-- 不检查物理断线、短路、阻抗或完整生产资料。不支持旧格式、自动布线和完整画板。原改版示例是自造的最小网表样例，不是可打样项目，也不包含制造检查需要的封装。
+- `compare` 和 `project-review` 不检查物理断线、短路、阻抗或完整生产资料。原改版示例是用于验证网表差异的最小样例，不是可打样项目。
 - 绘图方向和截图方案见 [技术选型](docs/architecture.md)，可运行验收项见 [目标验收表](docs/acceptance.md)。
 
-格式与检查参考 [EasyEDA Format Skill](https://github.com/easyeda/easyeda-format-skill)、[EasyEDA EPRJ3 Skill](https://github.com/easyeda/easyeda-eprj3-skill)、[嘉立创专业版设计规则](https://prodocs.lceda.cn/cn/pcb/design-design-rule/) 和本地 EasyEdaTool 的 `eprj3.rs`、`dfm.rs`。
+格式与检查参考 [嘉立创格式 Skill](https://github.com/easyeda/easyeda-format-skill)、[嘉立创工程 Skill](https://github.com/easyeda/easyeda-eprj3-skill) 和 [嘉立创专业版设计规则](https://prodocs.lceda.cn/cn/pcb/design-design-rule/)。
 
 ## 正式样例
 
@@ -95,8 +108,8 @@ python -m pcb_revcheck dfm out/mechanical-check --rules tests/fixtures/dfm/defau
 
 ## 封装与原理图技能
 
-[`easyeda-hardware-design`](skills/easyeda-hardware-design/SKILL.md) 是可独立使用的 Codex 技能。它用 EasyEdaTool 拉立创草稿库或画封装，用厂商 PDF 和顶底图复核焊盘，并从参考网表、PDF 或位图重建按功能分块的可编辑原理图。生成时把比赛文字、参赛人和实际项目名写在每页右下角。参考图不可读的连接先记为待确认，不作为已知网络。详见 [可运行的 555 样例](skills/easyeda-hardware-design/references/easyeda-delivery.md)。
+[`easyeda-hardware-design`](skills/easyeda-hardware-design/SKILL.md) 汇总器件取证、封装和原理图复核方法。参考图不可读的连接先记为待确认，不作为已知网络。详见 [原理图和比赛图签](skills/easyeda-hardware-design/references/easyeda-delivery.md)。
 
-[`easyeda-cli-schematic`](skills/easyeda-cli-schematic/SKILL.md) 是独立的原理图排版技能。它用已核对的网表和符号库重新计算功能分组、分页和走线，用嘉立创 EDA CLI 画线并保存可编辑工程。Python 从落盘工程生成离线 SVG。无需旧布局 TOML，也不依赖 EasyEdaTool 执行文件。详见 [从网表绘制与验收](skills/easyeda-cli-schematic/references/from-netlist.md)。
+[`easyeda-cli-schematic`](skills/easyeda-cli-schematic/SKILL.md) 是独立的原理图排版技能。它用已核对的网表和符号库计算功能分组、分页和走线，通过嘉立创官方 CLI 画线和保存，Python 从落盘文件生成离线 SVG。详见 [从网表绘制与验收](skills/easyeda-cli-schematic/references/from-netlist.md)。
 
 #嘉立创EDA AI生态热身赛

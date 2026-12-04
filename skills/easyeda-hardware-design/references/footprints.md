@@ -6,7 +6,7 @@
 
 | 来源 | 获取方式 |
 | --- | --- |
-| 嘉立创 / 立创商城 | 用 MPN 搜产品页，确认厂家和 C 编号；用 EasyEdaTool 的 `lib pull` 记录到指定的草稿库。也可用嘉立创专业版的系统器件库按型号或 C 编号搜索并导出。 |
+| 嘉立创 / 立创商城 | 用 MPN 搜产品页，确认厂家和 C 编号；用嘉立创专业版系统器件库按准确型号或 C 编号搜索，导出到项目库草稿并复核。 |
 | e络盟 / element14 / Farnell | 用完整 MPN 或其订单编号查商品页。在该条目确有 ECAD 下载时选 PCB Footprint，并记录实际库供应商。没有 CAD 按钮不表示封装在下载包里；可用厂家官网或 SamacSys 的同 MPN 搜索核实。 |
 | 厂家、SamacSys、Ultra Librarian 等 | 厂家焊盘推荐图是尺寸与脚位的独立依据。下载供应商公开提供的库文件；需要登录时走站点正常下载流程或使用用户提供的文件。不把 STEP 或网页预览冒充可编辑封装。 |
 
@@ -15,10 +15,7 @@
 用显式路径建立草稿库，不写默认共享库。先确认下载是否实际回执为所需 MPN。
 
 ```powershell
-New-Item -ItemType Directory -Path out/parts-draft -Force
-easyedatool lib pull --lib out/parts-draft C7593 --no-3d --preview
-easyedatool lib check --lib out/parts-draft NE555DR
-python "$skill/scripts/land_pattern.py" check "$skill/assets/ne555-land-pattern.json" out/parts-draft/footprints/SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL.json
+python "$skill/scripts/land_pattern.py" check "$skill/assets/ne555-land-pattern.json" parts/NE555DR.efoo
 ```
 
 以实际返回的封装文件名为准。立创草稿的供应商数据手册链接有时指到另一个 C 编号（例如本次实拉 C7593 的草稿链接含 C9843），要回厂家产品页确认适用的完整 MPN 和封装图，不拿自动填写的链接作唯一依据。
@@ -29,7 +26,7 @@ python "$skill/scripts/land_pattern.py" check "$skill/assets/ne555-land-pattern.
 
 1. 找 *Package Outline*、*Recommended Land Pattern*、*Stencil Design* 和引脚表。封装本体、引脚总宽、焊盘外沿和焊盘中心距不要混用。期望值来自标注，不从 PDF 或图片的像素比例猜尺寸。若只有无尺度底图，记录可确认的脚序，等参考尺寸后再画可生产焊盘。
 2. 用 `evidence.py --pages` 渲染相应 PDF 页，图上确认单位、脚号及何处是 Top View / Bottom View。相同外形也要对照 pin 1 / A1、缺角、非对称引脚及 EP；底视转换要明确镜像方向，再按约定旋转，不能只旋转来充当镜像。用 1 脚和另外两个锚点确认编号方向，三个点不要共线。
-3. 规则封装可直接用 EasyEdaTool 的 `dual`、`quad`、`sot23` 等参数族。`span` 是两排焊盘中心距，若厂图只标外沿，需要减一个焊盘长。也可按 [实测格式示例](../assets/ne555-land-pattern.json) 填每个已确认的焊盘，用 `land_pattern.py build` 得到一个原生设计 `footprints[]` 对象。
+3. `span` 是两排焊盘中心距，若厂图只标外沿，需要减一个焊盘长。也可按 [实测格式示例](../assets/ne555-land-pattern.json) 填已确认焊盘，用 `land_pattern.py build` 取得封装参数草稿，再依官方格式或客户端生成和读回。
 4. 生成后在铜层图和装配图里看 Pin 1 标记、尺寸、本体、装配间隙。逐项核对焊盘与符号的脚号、EP 的网络和钢网、槽孔/NPTH/PTH、阻焊桥、防呆及器件装配方向。脚号正确但底视镜像错仍然是错误。
 
 ```powershell

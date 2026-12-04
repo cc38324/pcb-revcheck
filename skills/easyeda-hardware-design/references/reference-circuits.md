@@ -9,7 +9,7 @@ python "$skill/scripts/netlist.py" normalize reference.enet --out out/reference.
 python "$skill/scripts/netlist.py" bind design.toml out/reference.normalized.json --out out/design.bound.json --blocks-report out/blocks.json
 ```
 
-支持嘉立创专业版 `.enet` 的 `components / props / pinInfoMap`、EasyEdaTool 的逐脚 CSV、Protel 方括号/圆括号文本 `.net`、KiCad S 表达式和 XML 导出。不同厂牌相同扩展名不强行猜格式。原生 Altium、OrCAD 等可先用 EasyEdaTool 对应导入或源 EDA 的网表导出功能得到受支持的网表。`netlist.py` 只取电气连接和可用器件属性，不从参考布局带入 PCB 规则。参考位号、网络名、脚号需要改动时，建立目标版的审核网表并记下映射；不会自动按相似名字合并电源地、差分或总线。 [嘉立创 ENET 规范](https://github.com/easyeda/easyeda-netlist-format/blob/main/easyeda-pro-netlist-format.md)
+支持嘉立创专业版 `.enet` 的 `components / props / pinInfoMap`、逐脚 CSV、Protel 方括号/圆括号文本 `.net`、KiCad S 表达式和 XML 导出。不同厂牌相同扩展名不强行猜格式。外部原生工程用源 EDA 导出网表后再读取。`netlist.py` 只取电气连接和器件属性，不带入 PCB 规则。改位号、网名或脚号时须记录精确映射，不按相似名字合并电源地、差分或总线。[嘉立创 ENET 规范](https://github.com/easyeda/easyeda-netlist-format/blob/main/easyeda-pro-netlist-format.md)
 
 ## 只有 PDF 或位图
 

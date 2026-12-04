@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "lines": [
+    {
+      "ref": "U2",
+      "code": "C5156483",
+      "required": 10,
+      "identity": {
+        "mpn": "RK806-1",
+        "manufacturer": "Rockchip",
+        "package": "QFN-68(7x7)"
+      }
+    }
+  ]
+}

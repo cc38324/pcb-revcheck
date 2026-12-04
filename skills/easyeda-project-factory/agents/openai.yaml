@@ -1,0 +1,4 @@
+interface:
+  display_name: "嘉立创多工程工厂"
+  short_description: "在原工程 Git 主分支创建、复用和验收硬件设计"
+  default_prompt: "使用 $easyeda-project-factory，创建 Git 管理的嘉立创项目，在原工程目录内完成复用与改版检查。"

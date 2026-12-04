@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "evidence": "3.3 V ideal step, 1 kOhm and 1 uF initially discharged",
+  "parts": [
+    {"ref":"V1","kind":"V","plus":"VIN","minus":"0","value":3.3},
+    {"ref":"R1","kind":"R","plus":"VIN","minus":"RC","value":1000},
+    {"ref":"C1","kind":"C","plus":"RC","minus":"0","value":0.000001}
+  ],
+  "transient": {"step_s":0.00001,"stop_s":0.004},
+  "observe": ["RC"],
+  "checks": [{"time_s":0.001,"node":"RC","min_v":2.07,"max_v":2.1}]
+}

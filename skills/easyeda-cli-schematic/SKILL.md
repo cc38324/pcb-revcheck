@@ -1,6 +1,6 @@
 ---
 name: easyeda-cli-schematic
-description: 从核对过的网表和符号库独立绘制按功能分页的嘉立创 EDA 专业版原理图。用 Python 算版面，用嘉立创 EDA CLI 画可编辑的导线和图框，再离线渲染 SVG。适用于按功能重排或和 EasyEdaTool 版面对照，不用于 PCB 布线和验收。
+description: 从核对过的网表和符号库绘制按功能分页的嘉立创 EDA 专业版原理图。用 Python 算版面，用嘉立创官方 CLI 画可编辑的导线和图框，再离线渲染 SVG。不用于 PCB 布线和验收。
 ---
 
 # 嘉立创 CLI 原理图独立排版
