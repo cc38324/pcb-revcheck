@@ -15,14 +15,19 @@ class ThermalCheck:
     layer: int
     pour: str
     reason: str | None
+    mode: str | None
 
 
 def _object(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _matches(net: str, patterns: tuple[str, ...]) -> bool:
+def matches_ground(net: str, patterns: tuple[str, ...]) -> bool:
     return any(fnmatchcase(net.upper(), pattern.upper()) for pattern in patterns)
+
+
+def is_copper_layer(layer) -> bool:
+    return type(layer) is int and (layer in (1, 2) or 15 <= layer <= 46)
 
 
 def _touches(shape: Shape, rings: tuple[Path2, ...]) -> bool:
@@ -95,29 +100,29 @@ class _CopperRules:
                 or (rows[0] if len(rows) == 1 else {}))
 
 
-def _thermal_status(pad: PhysicalPad, inherited: dict) -> str | None:
+def _thermal_status(pad: PhysicalPad, inherited: dict) -> tuple[str | None, str | None]:
     prop = pad.row.body
     own = prop.get("connectMode")
     custom = own not in (None, "", "DEFAULT", "GENERAL", "RULE")
     mode = own if custom else inherited.get("connType")
     if mode == "DIRECT":
-        return "实际设置为直连"
+        return mode, "实际设置为直连"
     if mode in ("NONE", "NO", "NO_CONNECT"):
-        return "实际设置为不连接"
+        return mode, "实际设置为不连接"
     if mode != "DIVERGENCE":
-        return "找不到可确认的十字热隔离规则"
+        return None, "找不到可确认的十字热隔离规则"
     gap = prop.get("spokeSpace") if custom else None
     if gap is None:
         gap = inherited.get("spoSpac")
     if gap is None or number(gap, "发散间距") <= 0:
-        return "十字热隔离的发散间距缺失或不大于 0"
+        return mode, "十字热隔离的发散间距缺失或不大于 0"
     width = prop.get("spokeWidth") if custom else None
     if width is None:
         width = inherited.get("spoWidth")
     # A width of zero asks EasyEDA to derive width from the pad.
     if width is None or number(width, "发散线宽") < 0:
-        return "十字热隔离的发散线宽缺失或无效"
-    return None
+        return mode, "十字热隔离的发散线宽缺失或无效"
+    return mode, None
 
 
 def thermal_checks(board: GeometryBoard, path: Path, ground_nets: tuple[str, ...]):
@@ -127,9 +132,9 @@ def thermal_checks(board: GeometryBoard, path: Path, ground_nets: tuple[str, ...
     pours: dict[str, list[tuple[Record, int, tuple[Path2, ...]]]] = {}
     for row in board.doc.active("POUR"):
         net, layer = row.body.get("netName"), row.body.get("layerId")
-        if not isinstance(net, str) or not _matches(net, ground_nets):
+        if not isinstance(net, str) or not matches_ground(net, ground_nets):
             continue
-        if type(layer) is not int or layer not in (1, 2) and not 15 <= layer <= 46:
+        if not is_copper_layer(layer):
             raise bad_record(path, row.line, "GND 铺铜记录没有有效的铜层")
         try:
             rings = tuple(close_ring(ring) for ring in eda_paths(row.body.get("path")))
@@ -148,7 +153,7 @@ def thermal_checks(board: GeometryBoard, path: Path, ground_nets: tuple[str, ...
             if not (pad.layer in (MULTI, layer) and layer not in unused and _touches(pad.copper, rings)):
                 continue
             try:
-                reason = _thermal_status(pad, gaps.for_pad(pad, pour, layer))
+                mode, reason = _thermal_status(pad, gaps.for_pad(pad, pour, layer))
             except ValueError as exc:
                 raise bad_record(path, pad.row.line, str(exc)) from exc
-            yield ThermalCheck(pad, layer, pour.id, reason)
+            yield ThermalCheck(pad, layer, pour.id, reason, mode)

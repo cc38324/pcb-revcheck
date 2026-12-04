@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from pcb_revcheck.dfm import FabRules, check_board
+from pcb_revcheck.dfm import FabRules, GroundException, check_board
 from pcb_fixture import MILS, head, net, outline, pad, place, rec, rect
 from test_revcheck import run_cli
 
@@ -99,6 +99,57 @@ class DfmTests(unittest.TestCase):
         no_touch = pour(path=[rect(-2, -2, 4, 4), rect(-1.25, -1.25, 2.5, 2.5)])
         self.assertEqual(self.read(design(6) + no_touch).ground_connections_checked, 0)
         self.assertEqual(self.read(design(6)).ground_connections_checked, 0)
+
+    def test_ground_exception_only_targets_one_instance_pad_and_layer(self):
+        # Two same-net pads on the same component plus another instance of its footprint.
+        text = (design(6, mode="DIRECT")
+                + place("u2", "U2", "dip", 5, 0, ticket=12)
+                + net(15, "u", "2", "th2", "GND")
+                + net(16, "u2", "1", "th1", "GND")
+                + pour(path=rect(-5, -2, 13, 4))
+                + pour(key="p-bottom", layer=2, ticket=113, path=rect(-1.5, -2, 3, 4))
+                + copper("base", "DIRECT"))
+        ex = GroundException("U1", "1", "GND", 1, "指南 §4.3.2，验证样件")
+        r = self.read(text, replace(FabRules(), ground_exceptions=(ex,), dip_smd_mm=0))
+        self.assertEqual(r.ground_connections_checked, 4)
+        self.assertEqual(
+            {(x.code, x.subject, x.layer) for x in r.issues},
+            {("GROUND_THERMAL_RELIEF", "U1.1", 2), ("GROUND_THERMAL_RELIEF", "U1.2", 1),
+             ("GROUND_THERMAL_RELIEF", "U2.1", 1)},
+        )
+        used, = r.ground_exceptions_applied
+        self.assertEqual((used.pour, used.reason, used.ref, used.layer), ("p-top", ex.reason, "U1", 1))
+
+    def test_stale_or_unproven_exception_is_a_failure(self):
+        text = design(6) + pour() + copper("base", "DIVERGENCE")
+        ex = GroundException("U1", "1", "GND", 1, "验证直连")
+        for value, expected in [
+            (ex, "GROUND_EXCEPTION_MODE"),
+            (replace(ex, ref="U9"), "GROUND_EXCEPTION_TARGET"),
+            (replace(ex, pad="2"), "GROUND_EXCEPTION_TARGET"),
+            (replace(ex, net="AGND"), "GROUND_EXCEPTION_TARGET"),
+            (replace(ex, layer=2), "GROUND_EXCEPTION_NO_POUR"),
+        ]:
+            with self.subTest(value=value):
+                report = self.read(text, replace(FabRules(), ground_exceptions=(value,)))
+                self.assertEqual([i.code for i in report.issues], [expected])
+                self.assertEqual(report.ground_exceptions_applied, ())
+        self.assertFalse(self.read(design(6, mode="NONE") + pour(), replace(FabRules(), ground_exceptions=(ex,))).ok)
+
+    def test_scope_loads_from_toml_and_rejects_wildcard_duplicate_and_missing_reason(self):
+        text = design(6) + pour() + copper("base", "DIRECT")
+        config = self.board.with_suffix(".toml")
+        self.board.write_text(text, encoding="utf-8")
+        scope = '\n[[dfm.ground_exceptions]]\nref = "U1"\npad = "1"\nnet = "GND"\nlayer = 1\nreason = "指南取证"\n'
+        config.write_text("[dfm]" + scope, encoding="utf-8")
+        actual = run_cli("dfm", self.board, "--rules", config, "--json")
+        self.assertEqual(actual.returncode, 0, actual.stderr)
+        use = json.loads(actual.stdout)["ground_exceptions_applied"]
+        self.assertEqual([(x["pad"], x["reason"]) for x in use], [("1", "指南取证")])
+        for invalid in (scope.replace("U1", "U*"), scope + scope, scope.split("reason")[0],
+                        scope.replace("layer = 1", "layer = 7"), scope.replace('"GND"', '"VCC"')):
+            config.write_text("[dfm]" + invalid, encoding="utf-8")
+            self.assertEqual(run_cli("dfm", self.board, "--rules", config).returncode, 2)
 
     def test_drill_annular_and_board_edge_fail_independently(self):
         text = (head("PCB") + outline(0, 0, 10, 10)

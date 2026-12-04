@@ -9,3 +9,11 @@ min_pth_ring_mm = 0.2
 min_via_ring_mm = 0.05
 min_pad_edge_mm = 0.3
 min_hole_edge_mm = 0.3
+
+# 只给已确认的焊盘写例外。以下位号为示例，按目标板替换。
+# [[dfm.ground_exceptions]]
+# ref = "C1"
+# pad = "2"
+# net = "GND"
+# layer = 2
+# reason = "RK3588 背面去耦电容 GND 实连，Rockchip 硬件设计指南 V1.3 §4.3.2"

@@ -103,6 +103,8 @@ def _print_dfm(report: FabReport) -> None:
     holes = " / ".join(f"{key} {count}" for key, count in report.holes.items())
     print(f"{report.pcb} 制造检查，焊盘 {report.pads}，钻孔 {holes}")
     print(f"  检查 GND 铺铜连接 {report.ground_connections_checked} 处，插件焊脚 {report.dip_pins_checked} 个")
+    for ex in report.ground_exceptions_applied:
+        print(f"  [GND 直连例外] {ex.ref}.{ex.pad} {ex.net} 层 {ex.layer} / {ex.pour}，{ex.reason}")
     for issue in report.issues:
         other = f" ↔ {issue.other}" if issue.other else ""
         layer = f"，层 {issue.layer}" if issue.layer is not None else ""
