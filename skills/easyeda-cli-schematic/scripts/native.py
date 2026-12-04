@@ -49,6 +49,9 @@ class PageSource:
                  "valueVisible":visible,"fillColor":None,"locked":False,"zIndex":self.ticket,
                  "yAxisDirection":"up"})
 
+    def text(self,id_,value,x,y,size):
+        self.put("TEXT",id_,unit_note(value,x,y,size,self.ticket))
+
     def library(self,key,rows):
         ticket=0
         for k,i,b in rows:
@@ -61,6 +64,12 @@ class PageSource:
 
 
 PROJECT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def unit_note(value,x,y,size,z_index):
+    return {"x":x,"y":y,"rotation":0,"color":"#263746","fontFamily":None,"fontSize":size,
+            "fontWeight":False,"italic":None,"underline":None,"align":"LEFT_BOTTOM",
+            "value":value,"fillColor":"#263746","zIndex":z_index,"yAxisDirection":"up"}
 
 
 def write_seed(base,plan,cat,*,display_name=None):
@@ -103,8 +112,9 @@ def write_seed(base,plan,cat,*,display_name=None):
                 val_x,val_y=u.get("value_at",(a,d+4))
                 s.attr(cid,"Designator",u["ref"],at=(tag_x,h-tag_y),visible=True,size=8,align="LEFT_BOTTOM")
                 if u["title"]!=u["ref"]:
-                    s.attr(cid,"Unit",u["title"].split(" / ",1)[-1],at=(tag_x+len(u["ref"])*6+7,h-tag_y),
-                           visible=True,size=7,align="LEFT_BOTTOM")
+                    # This is a per-drawing caption, not an inconsistent physical part attribute.
+                    s.text(stable_id(cid,"unit-note"),u["title"].split(" / ",1)[-1],
+                           tag_x+len(u["ref"])*6+7,h-tag_y,7)
                 if u.get("caption"):
                     s.attr(cid,"Name",u["caption"],at=(val_x,h-val_y),visible=True,size=7,align="LEFT_TOP")
                 for pin in u["pins"]:
@@ -253,12 +263,16 @@ if (typeof eda.sch_Drc?.check !== 'function') return {available:false};
 const raw = await eda.sch_Drc.check(true,false,true);
 if (typeof raw === 'boolean') return {available:true,passed:raw,mode:'boolean'};
 if (!Array.isArray(raw)) return {available:true,passed:null,mode:'unrecognized'};
-const counts={};
+const counts={}, rules={}, examples={};
 for(const x of raw) {
-  const name=String(x.errorType ?? x.ruleName ?? x.code ?? x.errorCode ?? x.type ?? 'unclassified');
-  counts[name]=(counts[name] ?? 0)+1;
+  const type=String(x.type ?? x.errorType ?? 'unclassified');
+  const rule=String(x.rule ?? x.ruleName ?? x.code ?? x.errorCode ?? 'unclassified');
+  counts[type]=(counts[type] ?? 0)+1;
+  rules[rule]=(rules[rule] ?? 0)+1;
+  const selected=examples[rule] ?? (examples[rule]=[]);
+  if(selected.length<(type==='warn' ? 1 : 5)) selected.push(x);
 }
-return {available:true,passed:raw.length===0,mode:'details',count:raw.length,counts,first:raw.slice(0,12)};
+return {available:true,passed:raw.length===0,mode:'details',count:raw.length,counts,rules,examples};
 """
 
 STYLE="""
