@@ -1,0 +1,9 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"PCB","uuid":"demo-pcb","client":"demo"}|
+{"type":"COMPONENT","ticket":2,"id":"res-after"}||{"x":120,"y":160,"layerId":1}|
+{"type":"ATTR","ticket":3,"id":"res-after-ref"}||{"parentId":"res-after","key":"Designator","value":"R1"}|
+{"type":"COMPONENT","ticket":4,"id":"jack-after"}||{"x":360,"y":160,"layerId":1}|
+{"type":"ATTR","ticket":5,"id":"jack-after-ref"}||{"parentId":"jack-after","key":"Designator","value":"J1"}|
+{"type":"PAD_NET","ticket":6,"id":"[\"PAD_NET\",\"res-after\",\"1\",\"pad-1\"]"}||{"padNet":"+3V3"}|
+{"type":"PAD_NET","ticket":9,"id":"[\"PAD_NET\",\"res-after\",\"2\",\"pad-2\"]"}||{"padNet":"LED_PWM"}|
+{"type":"PAD_NET","ticket":7,"id":"[\"PAD_NET\",\"jack-after\",\"1\",\"pad-1\"]"}||{"padNet":"GND"}|
+{"type":"PAD_NET","ticket":8,"id":"[\"PAD_NET\",\"res-after\",\"2\",\"pad-2\"]"}||{"padNet":"LED_A"}|

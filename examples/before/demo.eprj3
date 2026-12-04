@@ -1,0 +1,12 @@
+{
+  "name": "revcheck-demo",
+  "format": "folder",
+  "profile": {
+    "pcbs": {
+      "demo-pcb": {
+        "uuid": "demo-pcb",
+        "title": "PCB1"
+      }
+    }
+  }
+}
