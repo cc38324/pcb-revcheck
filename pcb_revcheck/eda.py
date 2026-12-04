@@ -53,7 +53,12 @@ class Document:
 def read_pcb(source: Path, board: str | None = None) -> Pcb:
     """Read pad-to-net assignments without requiring the footprint geometry."""
     path, _ = locate_pcb(source, board)
-    pcb, _ = read_documents(path.read_text(encoding="utf-8-sig"), path)
+    return read_pcb_text(path.read_text(encoding="utf-8-sig"),path)
+
+
+def read_pcb_text(text: str, path: Path) -> Pcb:
+    """Read logical pin bindings from disk text or a Git blob without a checkout."""
+    pcb, _ = read_documents(text, path)
     refs = component_attributes(pcb, path, "Designator")
     if len(set(refs.values())) != len(refs):
         raise InputError(f"{path} 有重复位号，无法可靠匹配两版元件")

@@ -28,19 +28,23 @@ def _cad_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="输出 JSON 报告")
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="pcb-revcheck cad", description="查阅 DXF / DWG 机械图纸或导入到 PCB 副本")
+def main(argv: list[str], *, in_place_only=False) -> int:
+    parser = argparse.ArgumentParser(prog="pcb-revcheck cad", description="查阅 DXF / DWG 或给 PCB 导入机械几何")
     sub = parser.add_subparsers(dest="command", required=True)
     inspect = sub.add_parser("inspect", help="查看图层、板框、安装孔及 SVG 预览")
     _cad_arguments(inspect)
     inspect.add_argument("--svg", type=Path, help="写一张新的 SVG 预览")
     inspect.add_argument("--show-all", action="store_true", help="SVG 同时显示未指定的图层")
-    insert = sub.add_parser("import", help="导入板边和安装孔到新 PCB 或工程副本")
+    insert = sub.add_parser("import", help="导入板边和安装孔")
     _cad_arguments(insert)
     insert.add_argument("pcb", type=Path, help="输入 .eprj3、工程目录或 .epcb2")
-    insert.add_argument("--output", "-o", required=True, type=Path, help="新工程目录或新 .epcb2 文件")
+    mode=insert.add_mutually_exclusive_group(required=not in_place_only)
+    mode.add_argument("--in-place",action="store_true",help="在原工程 Git 主分支修改")
+    if not in_place_only:
+        mode.add_argument("--output","-o",type=Path,help="新工程目录或新 .epcb2 文件")
     insert.add_argument("--board", help="PCB 文件名（可省略 .epcb2）")
-    insert.add_argument("--replace-outline", action="store_true", help="在输出副本上替换已有板框")
+    insert.add_argument("--main",help="主分支识别有歧义时明确指定")
+    insert.add_argument("--replace-outline", action="store_true", help="替换已有板框")
     insert.add_argument("--pth-annular-mm", type=float, default=0.3, help="新金属化孔的单边铜焊环（默认 0.3 mm）")
     args = parser.parse_args(argv)
     try:
@@ -54,8 +58,8 @@ def main(argv: list[str]) -> int:
         if args.command == "import":
             geometry = select_geometry(drawing, mapped, args.join_mm)
             outcome = import_geometry(
-                geometry, args.pcb, args.output, board=args.board, replace_outline=args.replace_outline,
-                pth_annular_mm=args.pth_annular_mm,
+                geometry,args.pcb,getattr(args,"output",None),board=args.board,replace_outline=args.replace_outline,
+                pth_annular_mm=args.pth_annular_mm,in_place=in_place_only or args.in_place,main=args.main,
             )
             data = outcome.as_json()
             data["unmapped_circles"] = report["unmapped_circles"]

@@ -182,31 +182,45 @@ def _copy_project(origin: Path, output: Path, pcb_path: Path, index: Path, pcb_t
         staging.rename(output)
 
 
-def import_geometry(geometry: Mechanical, source: Path, output: Path, *, board: str | None = None,
-                    replace_outline: bool = False, pth_annular_mm: float = 0.3) -> ImportReport:
+def import_geometry(geometry: Mechanical, source: Path, output: Path | None = None, *, board: str | None = None,
+                    replace_outline: bool = False, pth_annular_mm: float = 0.3,
+                    in_place: bool = False, main: str | None = None) -> ImportReport:
     annular = number(pth_annular_mm, "PTH 焊环")
     if annular <= 0:
         raise InputError("PTH 焊环必须大于 0 mm")
     if not (geometry.rings or geometry.holes):
         raise InputError("没有板边或安装孔可导入，请核对 CAD 图层映射")
-    if output.exists() or output.is_symlink():
-        raise InputError(f"输出路径已存在：{output}")
     pcb_path, index = locate_pcb(source, board)
+    repo=None
+    if in_place:
+        from .workbench.git_project import ProjectRepo
+        if output is not None or index is None:
+            raise InputError("原位导入须指定 .eprj3 工程，不接受输出副本")
+        repo=ProjectRepo(index,main=main)
+        output=repo.root
+        pcb_path,index=pcb_path.absolute(),repo.index
+        repo.require_clean_files((pcb_path,index))
+        index_before=index.read_bytes()
+    elif output is None:
+        raise InputError("导入必须明确选择原位或给出新路径")
+    elif output.exists() or output.is_symlink():
+        raise InputError(f"输出路径已存在：{output}")
     output = output.absolute()
-    single = output.suffix.lower() == ".epcb2"
+    single = not in_place and output.suffix.lower() == ".epcb2"
     if not single and output.suffix.lower() == ".eprj3":
         raise InputError("输出完整 .eprj3 工程时，请给出一个新工程目录")
     if not single and index is None:
         raise InputError("输入为独立 .epcb2 时，--output 也须指定一个新 .epcb2")
-    if index is not None and output.resolve().is_relative_to(index.parent.resolve()):
+    if not in_place and index is not None and output.resolve().is_relative_to(index.parent.resolve()):
         raise InputError("输出不能位于输入工程目录内")
 
-    text = pcb_path.read_text(encoding="utf-8-sig")
+    pcb_before=pcb_path.read_bytes()
+    text = pcb_before.decode("utf-8-sig").replace("\r\n","\n")
     doc, docs = read_documents(text, pcb_path)
     model = load_geometry(pcb_path, doc, docs)
     outlines = tuple(row for row in doc.active() if is_outline(row)) if geometry.rings else ()
     if outlines and not replace_outline:
-        raise InputError("目标 PCB 已有板框，如需替换副本上的板框请加 --replace-outline")
+        raise InputError("目标 PCB 已有板框，如需替换请明确指定 --replace-outline")
     planned, reused = _plan_holes(geometry, model, annular)
 
     append = [
@@ -230,13 +244,13 @@ def import_geometry(geometry: Mechanical, source: Path, output: Path, *, board: 
 
     manifest, entry = None, None
     if not single:
-        manifest = read_index(index)
+        manifest = json.loads(index_before.decode("utf-8-sig")) if in_place else read_index(index)
         try:
             entry = manifest["profile"]["pcbs"][doc.uuid]
         except (KeyError, TypeError):
             pass
         if not isinstance(entry, dict):
-            raise InputError(f"工程索引找不到 PCB 文档 UUID {doc.uuid}，无法生成完整工程副本")
+            raise InputError(f"工程索引找不到 PCB 文档 UUID {doc.uuid}，无法写入完整工程")
 
     updated = _edit_text(text, doc, (*outlines, *caches), append, entry)
     verified_doc, verified_docs = read_documents(updated, pcb_path)
@@ -259,7 +273,13 @@ def import_geometry(geometry: Mechanical, source: Path, output: Path, *, board: 
             raise InputError(f"{name} 写盘复核失败：孔位、孔径或金属化不一致")
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    if single:
+    if repo is not None:
+        from .workbench.git_project import replace_project_files
+        if append or outlines or caches:
+            after=(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n").encode("utf-8")
+            replace_project_files(repo,[(pcb_path,pcb_before,updated.encode("utf-8")),(index,index_before,after)])
+        result_pcb,result_index=pcb_path,index
+    elif single:
         with output.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(updated)
         result_pcb, result_index = output, None
