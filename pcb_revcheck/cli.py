@@ -23,6 +23,10 @@ def main(argv: list[str] | None = None) -> int:
         from .factory.cli import main as factory_main
 
         return factory_main(argv[1:])
+    if argv[:1] == ["workbench"]:
+        from .workbench.cli import main as workbench_main
+
+        return workbench_main(argv[1:])
     if argv[:1] == ["compare"]:
         argv = argv[1:]
     return _compare(argv)
@@ -31,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
 def _compare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化",
-        epilog="其他命令：dfm（制造检查）、cad（CAD 查图）、factory（锁定资料建库和规则）",
+        epilog="其他命令：dfm（制造检查）、cad（CAD 查图）、factory（锁定资料建库和规则）、workbench（多工程工厂）",
     )
     parser.add_argument("before", type=Path, help="基线 .eprj3、工程目录或 .epcb2")
     parser.add_argument("after", type=Path, help="新版 .eprj3、工程目录或 .epcb2")
