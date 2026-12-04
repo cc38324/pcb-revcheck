@@ -17,8 +17,9 @@ import tempfile
 import time
 
 from circuit_input import map_nets, read_json, symbol_pins
-from geometry import intersects, paths, segments
+from geometry import Rect,blockers,intersects,obstruction,paths,plus,segments
 from read_eda import api_point, attributes, documents, json_write, page_rows, pages
+from symbol_ink import outline,pin_points
 
 
 def stable_id(*items):
@@ -89,7 +90,7 @@ def write_seed(base,plan,cat):
                 refs.update(u[k] for k in ("symbol","device","footprint") if u.get(k))
                 device=next((d.get("title") for k,_,d in lib[u["device"]]["rows"] if k=="META"),"")
                 s.put("COMPONENT",cid,{"partId":u["unit"],"x":x,"y":h-y,"rotation":u.get("rotation",0),
-                    "isMirror":False,"attrs":{"Footprints":"[]","Devices":"[]",
+                    "isMirror":u.get("mirror",False),"attrs":{"Footprints":"[]","Devices":"[]",
                     "DeviceName":compact({"uuid":u["device"],"name":device,"source":""}),
                     "FootprintName":None,"pinClass":{},"differentialPairClass":{},"Symbols":"[]"},
                     "zIndex":s.ticket,"yAxisDirection":"up"})
@@ -299,7 +300,8 @@ def saved_inventory(docs):
             if val("Global Net Name"):continue
             ref,unit,sym=val("Designator"),body.get("partId"),val("Symbol")
             x,y=api_point(body)
-            placements[title,ref,unit,sym,val("Device"),val("Footprint"),x,y,body.get("rotation") or 0]+=1
+            placements[title,ref,unit,sym,val("Device"),val("Footprint"),x,y,body.get("rotation") or 0,
+                       bool(body.get('isMirror'))]+=1
             if sym not in lib:
                 raise ValueError(f"{title}: {ref} has no embedded symbol {sym}")
             for pin,(pid,_) in symbol_pins(lib[sym][1],unit).items():
@@ -309,9 +311,32 @@ def saved_inventory(docs):
     return placements,nc
 
 
+def saved_keepout(docs,rows,attrs,height):
+    units=[]
+    for kind,id_,body in rows:
+        if kind!='COMPONENT':continue
+        properties=attrs[id_]
+        ref=properties.get('Designator',{}).get('value')
+        if not ref or properties.get('Global Net Name'):continue
+        symbol=properties.get('Symbol',{}).get('value')
+        unit=body['partId']
+        lib=docs[symbol][1]
+        rot=(body.get('rotation') or 0)%360
+        mirror=bool(body.get('isMirror'))
+        x,y=api_point(body); origin=(x,height-y)
+        box=outline(lib,unit,rot,mirror)
+        pins=[]
+        for pin,(_,definition) in symbol_pins(lib,unit).items():
+            tip,_,stem=pin_points(definition,rot,mirror)
+            pins.append({'pin':pin,'at':plus(tip,origin),'stem':plus(stem,origin)})
+        units.append({'ref':ref,'glyph':Rect(*box).at(origin).arr() if box else None,'pins':pins})
+    return list(blockers(units))
+
+
 def saved_drawing(pg,path):
     """Check native wire geometry independently of netlists that can pass via labels."""
-    rows=page_rows(documents(path))
+    docs=documents(path)
+    rows=page_rows(docs)
     aa=attributes(rows)
     h=pg['height']
     expected_flags=Counter((w['net'],w['flag']['at'][0],h-w['flag']['at'][1])
@@ -377,8 +402,18 @@ def saved_drawing(pg,path):
         if not any(all(any(intersects(a,b,p,p) for a,b in island) for p in sites)
                    for island in components.get(w['net'],[])):
             disconnected.append({'net':w['net'],'pins':w['pin_ids']})
+    keepout=saved_keepout(docs,rows,aa,h)
+    through=[]
+    contacts={}
+    for w in pg['wires']:contacts.setdefault(w['net'],set()).update(map(tuple,w['pin_ids']))
+    for net,lines in sorted(actual.items()):
+        for (x,y),(r,d) in sorted(lines):
+            a,b=(x,h-y),(r,h-d)
+            bad=obstruction(a,b,contacts.get(net,()),keepout)
+            if bad:through.append({'net':net,'hits':bad,'line':[a,b]})
     return {'wire_shapes_match':not different,'wire_shape_differences':different,
             'local_circuits_match':not disconnected,'local_circuit_differences':disconnected,
+            'symbol_clearance_match':not through,'wires_through_symbols':through,
             'flags_match':expected_flags==actual_flags,'power_flags':sum(actual_flags.values()),
             'visible_net_labels':named,'native_wires':sum(k=='WIRE' for k,_,_ in rows)}
 
@@ -400,7 +435,7 @@ def verify_project(plan,data,index,bridge,report):
        if expected.get((r,p))!=pin.get((r,p))]
     actual_locations,actual_nc=saved_inventory(docs)
     planned_locations=Counter((p['name'],u['ref'],u['unit'],u['symbol'],u['device'],u.get('footprint'),
-                               u['at'][0],p['height']-u['at'][1],u.get('rotation',0)) for p in plan['pages']
+                               u['at'][0],p['height']-u['at'][1],u.get('rotation',0),bool(u.get('mirror'))) for p in plan['pages']
                               for b in p['blocks'] for u in b['units'])
     planned_nc=Counter((p['ref'],i) for p in data['parts'] for i in p['nc'])
     report.update({
@@ -410,6 +445,7 @@ def verify_project(plan,data,index,bridge,report):
         'same_parts':sorted(r['ref'] for r in data['parts'])==sorted(actual['parts']),
         'connected_pins_readback':len(pin),'exact_pin_net_match':not d,'differences':d,
         'native_drawing_match':all(p['wire_shapes_match'] and p['flags_match'] and p['local_circuits_match']
+                                   and p['symbol_clearance_match']
                                    for p in report['pages']), 'project':index.name})
     report['ok']=(report['same_parts'] and not d and actual_nc==planned_nc
                   and report['placement_match'] and report['native_drawing_match'])

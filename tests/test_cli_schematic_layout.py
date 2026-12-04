@@ -11,7 +11,7 @@ SKILL = Path(__file__).resolve().parents[1] / "skills" / "easyeda-cli-schematic"
 sys.path.insert(0, str(SKILL / "scripts"))
 from circuit_input import extract, native_inventory
 from layout import audit_routes, functional_groups, plan
-from native import PageSource, compact, saved_drawing, saved_inventory, wires_input, write_seed
+from native import PageSource, compact, saved_drawing, saved_inventory, stable_id, wires_input, write_seed
 from preview_svg import render
 from read_eda import pages
 
@@ -46,6 +46,21 @@ def part(ref, nets=None, nc=()):
 
 def circuit(*parts):
     return {"schema": 1, "project": "Schematic-Test", "parts": list(parts)}
+
+
+def interface_fixture(catalog):
+    """Two devices with data pins on the left, as in the MP157 J2/U11 failure."""
+    rows=catalog['documents'][SYMBOL]['rows']
+    rows[:]=[r for r in rows if r[0] not in ('RECT','PIN','ATTR')]
+    rows.extend([['RECT','body',{'partId':UNIT,'dotX1':-10,'dotX2':30,'dotY1':20,'dotY2':-30,
+                                  'yAxisDirection':'up'}]])
+    for n,py in [(1,10),(2,0),(3,-10)]:
+        rows.extend([['PIN',f'p{n}',{'partId':UNIT,'x':-20,'y':py,'length':10,'rotation':0,'yAxisDirection':'up'}],
+                     ['ATTR',f'pn{n}',{'key':'Pin Number','parentId':f'p{n}','value':str(n)}],
+                     ['ATTR',f'txt{n}',{'key':'Pin Name','parentId':f'p{n}','value':f'PIN{n}',
+                                       'x':-6,'y':py,'valueVisible':True,'align':'LEFT_MIDDLE','yAxisDirection':'up'}]])
+    return circuit(part('J2',{'1':'HOST_DM','2':'HOST_DP','3':'GND'}),
+                   part('U11',{'1':'HOST_DM','2':'HOST_DP','3':'GND'}))
 
 
 class IndependentSchematicTests(unittest.TestCase):
@@ -147,6 +162,69 @@ class IndependentSchematicTests(unittest.TestCase):
             audit_routes(pg)
         pg['wires'][0]['points'].insert(1,(4,0))
         audit_routes(pg)
+
+    def test_port_pair_faces_its_real_pins_without_retracing(self):
+        data=interface_fixture(self.catalog)
+        rules={'groups':[{'id':'host','title':'Host','anchors':['J2','U11']}]}
+        p=plan(data,self.catalog,rules)
+        page,=p['pages']
+        block,=page['blocks']
+        self.assertEqual(block['circuits'][0]['type'],'interface')
+        j,u=block['units']
+        self.assertEqual((j['ref'],u['ref']),('J2','U11'))
+        self.assertTrue(j['mirror'])
+        self.assertFalse(u['mirror'])
+        self.assertEqual(j['glyph'],[j['at'][0]-30,j['at'][1]-20,j['at'][0]+10,j['at'][1]+30])
+        for w in page['wires']:
+            if w['net'].startswith('HOST_'):
+                self.assertEqual(len(w['pin_ids']),2)
+                self.assertIsNone(w['label'])
+                self.assertGreater(w['points'][1][0],w['points'][0][0])
+                self.assertLess(w['points'][-2][0],w['points'][-1][0])
+        with tempfile.TemporaryDirectory() as dest:
+            root=Path(dest)
+            index=write_seed(root/p['project'],p,self.catalog)
+            f=pages(index)[0][2]
+            dest_svg=root/'port.svg'
+            render(f,'P01',p['project'],dest_svg,1,1)
+            svg=ElementTree.parse(dest_svg).getroot()
+            ns={'s':'http://www.w3.org/2000/svg'}
+            groups=svg.findall('.//s:g[@data-ref="J2"]',ns)
+            self.assertIn('scale(-1 1)',groups[0].get('transform'))
+            self.assertEqual(groups[0].findall('s:text',ns),[])
+            self.assertTrue(any(t.text=='PIN1' and t.get('text-anchor')=='end' for t in svg.findall('.//s:text',ns)))
+
+    def test_audit_does_not_exempt_endpoint_device(self):
+        data=interface_fixture(self.catalog)
+        # One data net is not enough for automatic pairing. A detour can go around, never through J2.
+        data['parts'][1]['nets'].pop('2')
+        p=plan(data,self.catalog,{'groups':[{'id':'host','title':'Host','anchors':['J2','U11']}]})
+        pg,=p['pages']; j=next(u for b in pg['blocks'] for u in b['units'] if u['ref']=='J2')
+        self.assertFalse(j['mirror'])
+        route,=[w for w in pg['wires'] if w['net']=='HOST_DM']
+        self.assertLess(min(y for _,y in route['points']),j['glyph'][1])
+        tip=next(pin['at'] for pin in j['pins'] if pin['pin']=='1')
+        x,y=tip; blocked=[tip,(x-12,y),(x-12,y+3),(j['glyph'][2]+20,y+3)]
+        w={'net':'HOST_DM','pin_ids':[['J2','1']],'points':blocked,'label':None}
+        with self.assertRaisesRegex(ValueError,'crosses a symbol or pin \\(J2\\)'):
+            audit_routes({**pg,'wires':[w]})
+        with self.assertRaisesRegex(ValueError,'retraces'):
+            audit_routes({**pg,'wires':[{**w,'points':[tip,(x-12,y),(x+22,y)]}]})
+        with tempfile.TemporaryDirectory() as dest:
+            index=write_seed(Path(dest)/p['project'],p,self.catalog)
+            _,_,f=pages(index)[0]
+            s=PageSource('unused','unused','unused',1)
+            s.attr('bad','NET','HOST_DM')
+            for a,b in zip(blocked,blocked[1:]):
+                s.put('LINE',stable_id(a,b),{'lineGroup':'bad','startX':a[0],'endX':b[0],
+                       'startY':pg['height']-a[1],'endY':pg['height']-b[1],'yAxisDirection':'up'})
+            original=f.read_text(encoding='utf8')
+            end=original.find('{"type":"DOCHEAD"}',1)
+            f.write_text(original[:end]+''.join(s.text[2:])+original[end:],encoding='utf8')
+            saved=saved_drawing({**pg,'wires':[w]},f)
+            self.assertTrue(saved['wire_shapes_match'])
+            self.assertFalse(saved['symbol_clearance_match'])
+            self.assertEqual(saved['wires_through_symbols'][0]['hits'],'J2')
 
     def test_saved_native_geometry_checks_same_name_does_not_hide_break(self):
         pg={'name':'P01','height':100,'blocks':[{'units':[{'ref':'A','pins':[{'pin':'1','at':[3,10]}]},

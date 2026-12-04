@@ -3,7 +3,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 import re
 
-from geometry import Rect, bounds, intersects, move_unit, move_wire, paths, round_up, segments
+from geometry import (Rect, blockers, bounds, intersects, move_unit, move_wire, obstruction, paths,
+                      round_up, segments)
 
 
 GROUND = {'GND':'Ground','AGND':'AnalogGround','PGND':'Ground','DGND':'Ground'}
@@ -72,8 +73,8 @@ class Cell:
         return bounds(coords).pad(5)
 
 
-def basic_cell(u):
-    return Cell([u],[stub(u,p) for p in u['pins'] if p['net']])
+def basic_cell(u,omit=()):
+    return Cell([u],[stub(u,p) for p in u['pins'] if p['net'] and p['net'] not in omit])
 
 
 def linear(u):
@@ -305,6 +306,50 @@ def supply_runs(cell):
                 wires[:]=[*keep,m]
 
 
+def interface_cell(connector,ic,nets,measure):
+    """Face the connector and IC together when multiple private signals share a port side."""
+    def ports(u):return {p['net']:p for p in u['pins'] if p['net'] in nets}
+    ic_side={p['dir'] for p in ports(ic).values()}
+    if len(ic_side)!=1:return None
+    side,vertical=next(iter(ic_side))
+    if vertical:return None
+    left=ports(connector); right=ports(ic)
+    order=sorted(nets,key=lambda n:(right[n]['at'][1],n))
+    if sorted(nets,key=lambda n:(left[n]['at'][1],n))!=order:return None
+    directions={p['dir'] for p in left.values()}
+    if len(directions)!=1 or next(iter(directions))[1]:return None
+    if directions!={(-side,0)}:
+        connector=measure(connector,0,True)
+        left=ports(connector)
+    a,b=basic_cell(connector,nets),basic_cell(ic,nets)
+    ab,bb=a.box,b.box
+    # Make the gap wider than either side's labelled stub column. Keep the pair together on the page.
+    gap=max(30,12+6*len(nets))
+    x=(bb.r+gap-ab.x) if side>0 else (bb.x-gap-ab.r)
+    x=side*round_up(side*x,5)
+    center=round(sum(right[n]['at'][1]-left[n]['at'][1] for n in order)/len(nets)/5)*5
+    for dy in (0,5,-5,10,-10):
+        pos=(x,center+dy)
+        c=move_unit(connector,pos)
+        units=[c,ic]
+        pins=ports(c)
+        wires=[*(move_wire(w,pos) for w in a.wires),*b.wires]
+        occupied=[s for w in wires for s in segments(w)]
+        zones=list(blockers(units))
+        for i,n in enumerate(order):
+            f,t=pins[n],right[n]; py,qy=f['at'][1],t['at'][1]
+            lane=(bb.r if side>0 else bb.x)+side*(10+6*i)
+            w=route(n,[pin_key(c,f),pin_key(ic,t)],[[f['at'],(lane,py),(lane,qy),t['at']]])
+            ss=list(segments(w)); contacts=set(map(tuple,w['pin_ids']))
+            if any(obstruction(p,q,contacts,zones) or any(intersects(p,q,r,s) for r,s in occupied) for p,q in ss):
+                break
+            occupied.extend(ss)
+            wires.append(w)
+        else:
+            return Cell(units,wires,'interface')
+    return None
+
+
 def assemble(units, global_pins, measure, limits):
     """Infer attachment from unique local pin ownership, never from old XY positions."""
     counts={net:len(pins) for net,pins in global_pins.items()}
@@ -357,6 +402,18 @@ def assemble(units, global_pins, measure, limits):
                 break
             rail=next((k for k in range(len(choices)-1,-1,-1) if choices[k][0]),len(choices)-1)
             choices=choices[:rail]+choices[rail+1:]
+    private_links=defaultdict(set)
+    for net,ends in global_pins.items():
+        if len(ends)!=2 or flag_kind(net):continue
+        a,b=sorted(i for i,_ in ends)
+        if a!=b and a in by_id and b in by_id and a.startswith('J') and b.startswith('U'):
+            private_links[a,b].add(net)
+    for (a,b),nets in sorted(private_links.items(),key=lambda q:(-len(q[1]),q[0])):
+        if len(nets)<2 or a in accepted or b in accepted:continue
+        cell=interface_cell(by_id[a],by_id[b],nets,measure)
+        if cell and cell.box.w<=limits[0] and cell.box.h<=limits[1]:
+            cells.append(cell)
+            accepted.update((a,b))
     banks=defaultdict(list)
     for u in units:
         if u['id'] in accepted or u['id'] not in linear_ids or not is_cap(u): continue

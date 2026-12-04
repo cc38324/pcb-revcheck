@@ -8,6 +8,7 @@ import math
 import re
 import time
 
+from geometry import orient,plus
 from read_eda import api_point, attributes, documents, json_write, page_rows, pages, project_index
 
 NS = "http://www.w3.org/2000/svg"
@@ -129,13 +130,25 @@ def component(g,body,atts,docs,skipped,*,fields):
     form=meta.get("docType")==20 or sym_name.startswith("Drawing-Symbol")
     x,y=down(body)
     transform=f"translate({fmt(x)} {fmt(y)})"
-    if body.get("isMirror"):
+    mirrored=bool(body.get('isMirror'))
+    rotation=(body.get('rotation') or 0)%360
+    if mirrored:
         transform+=" scale(-1 1)"
-    if body.get("rotation"):
-        transform+=f" rotate({fmt(-body['rotation'])})"
+    if rotation:
+        transform+=f" rotate({fmt(-rotation)})"
     laid=tag(g,"g",transform=transform,data_ref=ref)
     pins=attributes(rows)
     part=body.get("partId")
+    def symbol_label(value,at,size,color,align,rot,bold=False):
+        if not mirrored:
+            label(laid,value,at,size,color,align,rot,bold)
+            return
+        # The component flips, but text stays readable and its alignment follows the pin.
+        mid=orient(at,rotation,True)
+        a=align or 'LEFT_BOTTOM'
+        if a.startswith('LEFT'): a='RIGHT'+a[4:]
+        elif a.startswith('RIGHT'): a='LEFT'+a[5:]
+        label(g,value,plus((x,y),mid),size,color,a,-(rotation+rot)%360,bold)
     for shape_type,id_,b in rows:
         if shape_type in ("DOCHEAD","META","CANVAS","PART","ATTR","ELE_PLACEHOLDER") or (b.get("partId") and b["partId"]!=part):
             continue
@@ -148,10 +161,13 @@ def component(g,body,atts,docs,skipped,*,fields):
             for k2 in ("Pin Name","Pin Number"):
                 at=pins[id_].get(k2,{})
                 if at.get("valueVisible") and at.get("x") is not None and at.get("y") is not None:
-                    label(laid,at.get("value"),down(at),at.get("fontSize") or 6.4,PIN,
-                        at.get("align"),at.get("rotation") or 0)
+                    symbol_label(at.get("value"),down(at),at.get("fontSize") or 6.4,PIN,
+                                 at.get("align"),at.get("rotation") or 0)
         elif shape_type=="TABLE" and form:
             table(laid,b,{**fields,"Page Size":sym_name.rsplit("_",1)[-1]})
+        elif shape_type=='TEXT' and mirrored:
+            symbol_label(b.get('value'),down(b),b.get('fontSize') or 8,b.get('color') or TEXT,
+                         b.get('align'),b.get('rotation') or 0,b.get('fontWeight') is True)
         elif not shape(laid,shape_type,b,FRAME if form else INK):
             skipped[shape_type]+=1
     if form:

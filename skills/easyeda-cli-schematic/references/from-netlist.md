@@ -24,10 +24,11 @@ python "$sch/scripts/preview_svg.py" out/fresh/MP157-Python --out out/fresh/view
 
 输出工程用新的目录，目录名与 `--name` 相同。`--name` 采用英文、数字、连字符或下划线。`lceda-pro` 不在 PATH 时给 `native.py` 传 `--cli`。Python 从库实例化符号和 NC，官方原理图 API 放置导线、接点、电源标识、图框和文字，再逐页保存。输出的 `.eprj3` 是可编辑原理图工程，不包含原 PCB。官方网表用来验收，SVG 是快速预览，两者不能相互替代。[导线创建 API](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_primitivewire.create.html) · [电源标识 API](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_primitivecomponent.createnetflag.html)
 
-`native.py` 返回 `0` 才算通过。打开输出工程的 `cli-audit/verification.json`，确认 `ok`、`exact_pin_net_match`、`placement_match`、`same_parts` 和 `native_drawing_match` 为 `true`，`missing_nc`、`extra_nc`、`differences` 都为空。`native_drawing_match` 检查落盘的线段覆盖、分支是否真实连通、电源标识。若只复验，使用同一个计划和 `--out`，加 `--verify-only`，不重新画图。原生调用失败时保留日志，从另一个新目录重跑。`view/index.html` 可离线浏览，`svg-report.json` 单独记录未绘制的图元。
+`native.py` 返回 `0` 才算通过。打开输出工程的 `cli-audit/verification.json`，确认 `ok`、`exact_pin_net_match`、`placement_match`、`same_parts` 和 `native_drawing_match` 为 `true`，`missing_nc`、`extra_nc`、`differences` 都为空。`native_drawing_match` 检查落盘的线段覆盖、分支是否真实连通、符号本体及引脚线段是否被穿越、电源标识。每页 `symbol_clearance_match` 为 `true`，`wires_through_symbols` 为空。若只复验，使用同一个计划和 `--out`，加 `--verify-only`，不重新画图。原生调用失败时保留日志，从另一个新目录重跑。`view/index.html` 可离线浏览，`svg-report.json` 单独记录未绘制的图元。
 
 ## 验证范围
 
 - 重复规划，同一输入应得到同一 Python 计划。旧图重排或移动不能进入新计划。相异网络交叉、连接被标 NC、找不到实际引脚或器件超出版面时拒绝继续。
 - 检查同一功能块能否沿实线阅读。MP157 的 STPMIC1 示例应从 U4 直接接到四颗电感，并把 C51 等 5V 输入电容画到同一组并联轨。计划 JSON 中的 `circuits`、`local_wires` 和 `power_flags` 用于比对画法。高密度或跨页网络仍可保留标签，不要求每一条都拉实线。
+- MP157 的 USB-A `J2` 与保护器件 `U11` 的 D+、D− 应从两个符号相对的一侧接线，不从 J2 左侧折回穿过本体。不要通过改两个网络的名称、重绑引脚或把元件挪出功能组来规避检查。
 - 代码自测运行 `python -m unittest discover -s tests -p test_cli_schematic_layout.py -v`，无需 EDA 客户端。正式可编辑交付还需上面的 CLI 保存及重开验收。
