@@ -35,3 +35,4 @@ python "$sch/scripts/preview_svg.py" out/fresh/MP157-Python --out out/fresh/view
 - 检查同一功能块能否沿实线阅读。MP157 的 STPMIC1 示例应从 U4 直接接到四颗电感，并把 C51 等 5V 输入电容画到同一组并联轨。计划 JSON 中的 `circuits`、`local_wires` 和 `power_flags` 用于比对画法。高密度或跨页网络仍可保留标签，不要求每一条都拉实线。
 - MP157 的 USB-A `J2` 与保护器件 `U11` 的 D+、D− 应从两个符号相对的一侧接线，不从 J2 左侧折回穿过本体。不要通过改两个网络的名称、重绑引脚或把元件挪出功能组来规避检查。
 - 代码自测运行 `python -m unittest discover -s tests -p test_cli_schematic_layout.py -v`，无需 EDA 客户端。正式可编辑交付还需上面的 CLI 保存及重开验收。
+- 图库笔画和图上的电气线要区分。在 RK3588 中，电容的极板与颈线都是符号内的原生 `POLY`，不能写为画布导线的 `LINE`。官方 CLI 调用 `getCurrentRenderedAreaImage`，确认嘉立创实际看到极板、连线以及按回路分组的阻容。

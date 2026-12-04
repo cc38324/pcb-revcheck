@@ -42,8 +42,10 @@ def _ink(kind,unit,idx,body):
 
 
 def _stroke(unit,idx,coords):
-    a,b=coords
-    return _ink("LINE",unit,idx,{"startX":a[0],"startY":a[1],"endX":b[0],"endY":b[1]})
+    # LINE records here are interpreted as wire segments by the client.
+    # Use the same non-electrical POLY form as its native capacitor symbol.
+    return _ink("POLY",unit,idx,{"points":[{"x":x,"y":y} for x,y in coords],
+                                "closed":False,"fillColor":None,"fillStyle":None})
 
 
 def _rect(unit,w,h):

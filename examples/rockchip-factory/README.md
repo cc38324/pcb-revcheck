@@ -19,6 +19,8 @@ python skills/easyeda-cli-schematic/scripts/preview_svg.py "$sample/hardware/RK3
 
 打开 `out/board-preview/index.html` 查看分页图集。已提交的硬件工程只读回，不复制或覆盖。首次创建用 `draw`，若客户端关闭导致首次创建中断，可用 `resume --run <新的运行名>`，它核对原始符号和已画页，只继续还没有导线和图框的页面。
 
+P05 的修订是原生 CLI 原位操作。脚本计算各回路里的相对位置，然后用 `sch_PrimitiveComponent.modify` 重摆已有器件，用 `sch_PrimitiveWire.create` 画线，并用官方 CLI 保存、截图和重开验收。符号库改用嘉立创原生折线绘制极板，不改变引脚。首次创建的旧流程写入了器件骨架，因此不把整个历史工程称为从空白用 CLI 实例化。
+
 ## 器件证据与规则试板
 
 同目录另保留 **RK3588 非 S** 和 **RK806-1** 的规则试板输入。它和上面的整板不共用位号，不能互套连接或制造规则。

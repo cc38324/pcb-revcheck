@@ -29,6 +29,7 @@ from circuit_input import symbol_pins
 from layout import plan
 from native import Bridge, draw_layout, verify_project
 from read_eda import attributes, documents, json_write, page_rows, pages, project_index
+from pmic_sheet import arrange_pmic_detail
 
 
 # Page numbers are from the reference's printed titles, not the PDF viewer.
@@ -356,6 +357,17 @@ def checked_run(name):
     return run
 
 
+def layout_board(data,catalog,rule):
+    result=plan(data,catalog,rule)
+    fifth=result["pages"][4]
+    if fifth["name"]!="P05" or {b["group"] for b in fifth["blocks"]}!={"pmic"}:
+        raise ValueError("RK3588 电源详情页的功能归属发生变化，需要重审")
+    result["pages"][4]=arrange_pmic_detail(fifth,{p["ref"]:p for p in data["parts"]},catalog["documents"])
+    for field in ("local_wires","visible_labels","power_flags"):
+        result[field]=sum(p[field] for p in result["pages"])
+    return result
+
+
 def require_main(*,resume=False):
     def git(*args):
         return subprocess.run(["git", "-C", str(ROOT), *args], check=True,
@@ -401,7 +413,7 @@ def main():
         if a.action in {"draw", "resume"}:
             require_main(resume=a.action=="resume")
         data, catalog, rule, summary = circuit(read())
-        layout = plan(data, catalog, rule)
+        layout = layout_board(data, catalog, rule)
         for name, obj in {"circuit": data, "catalog": catalog, "layout": layout, "coverage": summary}.items():
             json_write(folder / (name + ".json"), obj)
         print(f"{summary}。Python 版面 {len(layout['pages'])} 页，{layout['local_wires']} 组实线连接", flush=True)

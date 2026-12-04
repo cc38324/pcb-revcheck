@@ -528,6 +528,55 @@ def contest_lines(name):
     return ["项目名称 "+name,"嘉立创AI驱动硬件开发","工具生态热身赛。参赛人 陈晶"]
 
 
+def paint_schematic_page(pg,bridge,ctx,uuid,page_count,paper,project,contest_title):
+    """Draw the wires, flags and annotations through the official editor CLI."""
+    simple=wires_input(pg)
+    ids=[]
+    for i in range(0,len(simple),48):
+        ids+=bridge.on(ctx,uuid,DRAW_WIRES,{"wires":simple[i:i+48]})
+    if len(ids)!=len(simple):raise RuntimeError("not all wires were drawn")
+    canonical={}
+    for id_,w in zip(ids,pg["wires"],strict=True):
+        p=dict(w)
+        old=canonical.setdefault(id_,p)
+        if old["net"]!=w["net"]:raise RuntimeError(f"CLI merged different nets on {pg['name']}")
+        if old.get("label") is None and w.get("label") is not None:
+            canonical[id_]=p
+    display=[]
+    h=pg["height"]
+    for id_,w in canonical.items():
+        show=w.get("label")
+        display.append(dict(id=id_,net=w["net"],label=[show[0],h-show[1]] if show else None,
+                            rotation=w["rotation"],size=w["size"]))
+    for i in range(0,len(display),44):
+        bridge.on(ctx,uuid,STYLE,{"styles":display[i:i+44]})
+    flags=[{'kind':w['flag']['kind'],'net':w['net'],'x':w['flag']['at'][0],'y':h-w['flag']['at'][1]}
+           for w in pg['wires'] if 'flag' in w]
+    for i in range(0,len(flags),44):
+        bridge.on(ctx,uuid,DRAW_FLAGS,{"flags":flags[i:i+44]})
+    rbox=[[8,h-8,pg["width"]-16,h-16]]
+    headings=[]
+    for b in pg["blocks"]:
+        x,y,r,d=b["frame"]
+        rbox.append([x,h-y,r-x,d-y])
+        headings.append({"x":x+10,"y":h-y-15,"text":b["title"],"size":11})
+    for block in pg["blocks"]:
+        headings.extend({**a,"y":h-a["y"]} for a in block.get("captions",()))
+    for k,note in enumerate(dict.fromkeys(b["note"] for b in pg["blocks"] if b.get("note"))):
+        headings.append({"x":33,"y":82-18*k,"text":note,"size":9})
+    if contest_title:
+        rbox.append([pg["width"]-445,104,417,78])
+        x=pg["width"]-433
+        for j,txt in enumerate([*contest_lines(contest_title),f"{pg['name']} / {page_count}    {paper}"]):
+            headings.append({"x":x,"y":88-17*j,"text":txt,"size":12 if j==0 else 9})
+    else:
+        rbox.append([pg["width"]-330,87,302,57])
+        headings.append({"x":pg["width"]-319,"y":69,"text":project,"size":12})
+        headings.append({"x":pg["width"]-319,"y":49,"text":f"{pg['name']} / {page_count}    {paper}","size":9})
+    bridge.on(ctx,uuid,ANNOTATE,{"boxes":rbox,"titles":headings})
+    return len(ids)
+
+
 def draw_layout(plan,data,catalog,base,cli,*,audit_dir=None,contest_title=None,erc=False,resume=False):
     if contest_title and (len(contest_title)>35 or any(c in contest_title for c in "\r\n")):
         raise ValueError("contest title must be a short single-line project name")
@@ -546,50 +595,9 @@ def draw_layout(plan,data,catalog,base,cli,*,audit_dir=None,contest_title=None,e
                     raise ValueError(f'wrong sheet order: {title}, expected {pg["name"]}')
                 ctx=bridge.open_page(uuid,len(docs),ctx)
                 out["editor"]=ctx["version"]
-                simple=wires_input(pg)
-                ids=[]
-                for i in range(0,len(simple),48):
-                    ids+=bridge.on(ctx,uuid,DRAW_WIRES,{"wires":simple[i:i+48]})
-                if len(ids)!=len(simple):raise RuntimeError("not all wires were drawn")
-                canonical={}
-                for id_,w in zip(ids,pg["wires"],strict=True):
-                    p=dict(w)
-                    old=canonical.setdefault(id_,p)
-                    if old["net"]!=w["net"]:raise RuntimeError(f"CLI merged different nets on {title}")
-                    if old.get("label") is None and w.get("label") is not None:
-                        canonical[id_]=p
-                display=[]
-                h=pg["height"]
-                for id_,w in canonical.items():
-                    show=w.get("label")
-                    display.append(dict(id=id_,net=w["net"],label=[show[0],h-show[1]] if show else None,
-                                        rotation=w["rotation"],size=w["size"]))
-                for i in range(0,len(display),44):
-                    bridge.on(ctx,uuid,STYLE,{"styles":display[i:i+44]})
-                flags=[{'kind':w['flag']['kind'],'net':w['net'],'x':w['flag']['at'][0],'y':h-w['flag']['at'][1]}
-                       for w in pg['wires'] if 'flag' in w]
-                for i in range(0,len(flags),44):
-                    bridge.on(ctx,uuid,DRAW_FLAGS,{"flags":flags[i:i+44]})
-                rbox=[[8,h-8,pg["width"]-16,h-16]]
-                headings=[]
-                for b in pg["blocks"]:
-                    x,y,r,d=b["frame"]
-                    rbox.append([x,h-y,r-x,d-y])
-                    headings.append({"x":x+10,"y":h-y-15,"text":b["title"],"size":11})
-                for k,note in enumerate(dict.fromkeys(b["note"] for b in pg["blocks"] if b.get("note"))):
-                    headings.append({"x":33,"y":82-18*k,"text":note,"size":9})
-                if contest_title:
-                    rbox.append([pg["width"]-445,104,417,78])
-                    x=pg["width"]-433
-                    for j,txt in enumerate([*contest_lines(contest_title),f"{title} / {len(docs)}    {plan['paper']}"]):
-                        headings.append({"x":x,"y":88-17*j,"text":txt,"size":12 if j==0 else 9})
-                else:
-                    rbox.append([pg["width"]-330,87,302,57])
-                    headings.append({"x":pg["width"]-319,"y":69,"text":plan["project"],"size":12})
-                    headings.append({"x":pg["width"]-319,"y":49,"text":f"{title} / {len(docs)}    {plan['paper']}","size":9})
-                bridge.on(ctx,uuid,ANNOTATE,{"boxes":rbox,"titles":headings})
+                count=paint_schematic_page(pg,bridge,ctx,uuid,len(docs),plan["paper"],plan["project"],contest_title)
                 if not file.is_file():raise RuntimeError(f"page was not persisted: {file}")
-                print(f"{title} 保存，{len(ids)} 组导线",flush=True)
+                print(f"{title} 保存，{count} 组导线",flush=True)
         verify_project(plan,data,index,bridge,out,contest_title=contest_title,erc=erc)
     except Exception as e:
         out["ok"]=False

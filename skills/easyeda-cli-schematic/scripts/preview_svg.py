@@ -262,7 +262,7 @@ def render(p,name,source,out,page_no,page_count):
             xx,yy=down(b)
             poly(g,[(xx-3,yy-3),(xx+3,yy+3)],INK)
             poly(g,[(xx-3,yy+3),(xx+3,yy-3)],INK)
-        elif k not in ("DOCHEAD","META","ATTR","LINE","RECT","WIRE","ELE_PLACEHOLDER"):
+        elif k not in ("DOCHEAD","META","CANVAS","ATTR","LINE","RECT","WIRE","ELE_PLACEHOLDER"):
             omitted[k]+=1
     E.ElementTree(svg).write(out,encoding="utf-8",xml_declaration=True)
     E.parse(out)
