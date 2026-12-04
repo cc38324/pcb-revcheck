@@ -1,0 +1,397 @@
+"""Build a new client project from a Python plan and verify native pin readback."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import itertools
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+from circuit_input import map_nets, read_json, symbol_pins
+from read_eda import api_point, attributes, documents, json_write, page_rows, pages
+
+
+def stable_id(*items):
+    return hashlib.sha256(json.dumps(items,ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def compact(obj): return json.dumps(obj,ensure_ascii=False,separators=(",",":"))
+
+
+class PageSource:
+    def __init__(self,uid,title,schematic,ts):
+        self.text=[]
+        self.ticket=0
+        self.put("DOCHEAD",None,{"docType":"SCH_PAGE","client":uid,"uuid":uid,
+                 "version":str(ts),"updateTime":ts,"editVersion":"4.1.69","user":{}})
+        self.put("META","META",{"title":title,"schematic":schematic,"source":"","zIndex":1})
+
+    def put(self,kind,id_,data):
+        self.ticket+=1
+        self.text.append(compact({"type":kind,"id":id_,"ticket":self.ticket} if id_ is not None else
+                         {"type":kind})+"||"+compact(data)+"|\n")
+
+    def attr(self,parent,key,value,*,at=(None,None),visible=False,size=None,align=None):
+        self.put("ATTR",stable_id(parent,key),{"parentId":parent,"key":key,"value":value,
+                 "x":at[0],"y":at[1],"rotation":0,"color":None,"fontFamily":None,"fontSize":size,
+                 "fontWeight":None,"italic":None,"underline":None,"align":align,"keyVisible":False,
+                 "valueVisible":visible,"fillColor":None,"locked":False,"zIndex":self.ticket,
+                 "yAxisDirection":"up"})
+
+    def library(self,key,rows):
+        ticket=0
+        for k,i,b in rows:
+            ticket+=1
+            h={"type":k}
+            if k=="DOCHEAD" and key!=b.get("uuid"):
+                raise ValueError(f"unexpected library doc id {key}")
+            if i: h.update({"id":i,"ticket":ticket})
+            self.text.append(compact(h)+"||"+compact(b)+"|\n")
+
+
+PROJECT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def write_seed(base,plan,cat):
+    name=plan["project"]
+    if base.exists() or base.name!=name or not PROJECT_NAME.fullmatch(name):
+        raise ValueError("output must be a new ASCII directory named after the plan's project")
+    lib=cat["documents"]
+    pid,sid,bid=[stable_id(name,k) for k in ("project","schematic","board")]
+    now=datetime.now(timezone.utc)
+    ts=int(now.timestamp()*1000)
+    dt=now.strftime("%Y-%m-%d %H:%M:%S")
+    ver={"version":str(ts),"updateTime":ts,"source":""}
+    ds={}
+    layout=base/"sch"/"Schematic1"
+    layout.mkdir(parents=True)
+    for order,p in enumerate(plan["pages"],1):
+        title=p["name"]
+        uid=stable_id(pid,title)
+        ds[uid]={"uuid":uid,"title":title,"schematic_uuid":sid,"zIndex":order,**ver}
+        s=PageSource(uid,title,sid,ts)
+        refs=set()
+        h=p["height"]
+        for b in p["blocks"]:
+            for u in b["units"]:
+                x,y=u["at"]
+                cid=stable_id(uid,u["id"])
+                refs.update(u[k] for k in ("symbol","device","footprint") if u.get(k))
+                device=next((d.get("title") for k,_,d in lib[u["device"]]["rows"] if k=="META"),"")
+                s.put("COMPONENT",cid,{"partId":u["unit"],"x":x,"y":h-y,"rotation":0,
+                    "isMirror":False,"attrs":{"Footprints":"[]","Devices":"[]",
+                    "DeviceName":compact({"uuid":u["device"],"name":device,"source":""}),
+                    "FootprintName":None,"pinClass":{},"differentialPairClass":{},"Symbols":"[]"},
+                    "zIndex":s.ticket,"yAxisDirection":"up"})
+                s.attr(cid,"Symbol",u["symbol"])
+                s.attr(cid,"Device",u["device"])
+                if u.get("footprint"):s.attr(cid,"Footprint",u["footprint"])
+                s.attr(cid,"Unique ID",stable_id(pid,u["ref"]))
+                a,t,_,d=u["body"]
+                s.attr(cid,"Designator",u["ref"],at=(a,h-t+7),visible=True,size=8,align="LEFT_BOTTOM")
+                if u["title"]!=u["ref"]:
+                    s.attr(cid,"Unit",u["title"].split(" / ",1)[-1],at=(a+len(u["ref"])*6+7,h-t+7),
+                           visible=True,size=7,align="LEFT_BOTTOM")
+                if u.get("caption"):
+                    s.attr(cid,"Name",u["caption"],at=(a,h-d-4),visible=True,size=7,align="LEFT_TOP")
+                for pin in u["pins"]:
+                    if pin["nc"]:
+                        px,py=pin["at"]
+                        s.attr(f"{cid}-{pin['id']}","NO_CONNECT","yes",at=(px,h-py))
+        for key in sorted(refs):s.library(key,lib[key]["rows"])
+        (layout/(title+".esch2")).write_text("".join(s.text),encoding="utf-8",newline="\n")
+    index=base/(name+".eprj3")
+    proj={"name":name,"owner_uuid":pid,"creator_uuid":pid,"created_at":dt,"updated_at":dt,
+          "modifier_uuid":pid,"content":"","archive":False,"cbb_project":0,"thumb":"",
+          "ticket":1,"g_ticket":1,"boards":[],"block_symbol_attrs_groups":{},"default_sheet":"",
+          "branch_uuid":pid,"pcb_count":0,"format":"folder","config":{"defaultSheet":"","settings":{}},
+          "profile":{"boards":{bid:{"uuid":bid,"title":"Board1","zIndex":1}},
+            "schematics":{sid:{"uuid":sid,"name":"Schematic1","board":bid,**ver}},
+            "sheets":ds,"pcbs":{},"panels":{},"blockSymbols":{},"owner":{"username":""},
+            "simSchematics":{},"simulations":{}}}
+    json_write(index,proj)
+    return index
+
+
+class Bridge:
+    def __init__(self,exe,where):
+        self.exe,self.where,self.seq=exe,where,itertools.count(1)
+        self.session_id=None
+
+    def call(self,*args,seconds=45):
+        path=self.where/f"{next(self.seq):03d}-{args[0]}.jsonl"
+        with path.open("wb") as f:
+            p=subprocess.Popen([self.exe,*map(str,args)],stdout=f,stderr=subprocess.STDOUT)
+            until=time.monotonic()+seconds
+            while time.monotonic()<until:
+                for row in reversed(path.read_text(encoding="utf-8-sig",errors="replace").splitlines()):
+                    try: j=json.loads(row)
+                    except ValueError: continue
+                    if not isinstance(j,dict) or "ok" not in j:
+                        continue
+                    if not j["ok"]: raise RuntimeError(f"{path.name}: {j.get('error')}")
+                    return j.get("value")
+                if p.poll() is not None: break
+                time.sleep(.18)
+        raise RuntimeError(f"{args[0]} did not return JSON: {path}")
+
+    @contextmanager
+    def session(self,index):
+        prior={s.get("sessionId") for s in (self.call("session","list") or [])}
+        s=self.call("open","--headless","true","--path",index.as_posix(),seconds=55)
+        sid=s.get("sessionId")
+        if not sid or sid in prior or s.get("headless") is not True:
+            raise RuntimeError("CLI did not open a new headless session")
+        self.session_id=sid
+        try:
+            if str(s.get("path","")).replace("\\","/").casefold()!=index.as_posix().casefold():
+                raise RuntimeError("unexpected project path")
+            yield
+        finally:
+            result=self.call("session","close","--session",sid,"--destroy")
+            self.session_id=None
+            if result.get("status")!="closed":
+                raise RuntimeError("own headless session did not close")
+
+    def invoke(self,code,data,seconds=100):
+        val=compact(data)
+        if len(val.encode("utf-16-le"))>42000:
+            raise ValueError("batch arguments too large for the Windows CLI")
+        return self.call("invoke","--ext-uuid","eda","--session",self.session_id,
+                         "--code",code,"--args",val,"--timeout",(seconds-4)*1000,seconds=seconds)
+
+    def open_page(self,uuid,count):
+        for _ in range(32):
+            p=self.invoke("""
+const a=__CLI__.args;
+const p=await eda.dmt_Project.getCurrentProjectInfo();
+if(!p?.uuid) return null;
+const rows=await eda.dmt_Schematic.getAllSchematicPagesInfo();
+if(rows.length!==a.count || !rows.some(r=>r.uuid===a.uuid)) return null;
+return {project:p.uuid,version:eda.sys_Environment.getEditorCurrentVersion()};
+""",{"uuid":uuid,"count":count},seconds=30)
+            if p:break
+            time.sleep(.5)
+        else:raise RuntimeError("project or schematic page is not ready")
+        a={"project":p["project"],"page":uuid}
+        self.invoke("""
+const a=__CLI__.args;
+if((await eda.dmt_Project.getCurrentProjectInfo())?.uuid!==a.project)throw Error('wrong project');
+const t=await eda.dmt_EditorControl.openDocument(a.page);
+if(!t) throw Error('openDocument failed');
+await new Promise(r=>setTimeout(r,1800));
+if((await eda.dmt_Schematic.getCurrentSchematicPageInfo())?.uuid!==a.page)throw Error('wrong page');
+return true;
+""",a)
+        return p
+
+    def on(self,context,uuid,code,data=None):
+        return self.invoke("""
+const a=__CLI__.args;
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+if((await eda.dmt_Project.getCurrentProjectInfo())?.uuid!==a.project)throw Error('wrong project');
+if((await eda.dmt_Schematic.getCurrentSchematicPageInfo())?.uuid!==a.page)throw Error('wrong sheet');
+"""+code,{"project":context["project"],"page":uuid,**(data or {})})
+
+
+DRAW_WIRES="""
+const out=[];
+for(const w of a.wires){
+  const q=await eda.sch_PrimitiveWire.create(w.line,w.net);
+  if(!q)throw Error('wire not drawn: '+w.net+' '+JSON.stringify(w.line));
+  out.push(q.getState_PrimitiveId());
+}
+return out;
+"""
+
+ANNOTATE="""
+for(const b of a.boxes){
+  const r=await eda.sch_PrimitiveRectangle.create(...b,0,0,'#72889f','none',1);
+  if(!r)throw Error('functional frame was not drawn');
+}
+for(const t of a.titles){
+  const r=await eda.sch_PrimitiveText.create(t.x,t.y,t.text,0,'#263746',null,t.size,true);
+  if(!r)throw Error('title was not drawn');
+}
+await eda.sch_Document.save();
+await pause(1100);
+return true;
+"""
+
+NETLIST="""
+const f=await eda.sch_ManufactureData.getNetlistFile('python-layout','JLCEDA');
+if(!f)throw Error('native netlist export failed');
+const n=JSON.parse(await f.text());
+const p=Object.values(n.components||{});
+return {parts:p.map(c=>c.props.Designator),pins:p.flatMap(c=>Object.entries(c.pinInfoMap||{}).
+        filter(([k,v])=>v.net).map(([k,v])=>[c.props.Designator,k,v.net]))};
+"""
+
+STYLE="""
+const map=new Map(a.styles.map(x=>[x.id,x]));
+const found=new Set();
+for(const [id,p] of map) {
+   const ids=await eda.sch_PrimitiveAttribute.getAllPrimitiveId(id);
+   const attrs=ids.length ? await eda.sch_PrimitiveAttribute.get(ids) : [];
+   const labels=attrs.filter(x=>['Name','NET'].includes(x.getState_Key()));
+   if(!labels.length) throw Error('wire has no NET property: '+id);
+   for(const label of labels) {
+      const opts={};
+      if(label.getState_Value()!==p.net) opts.value=p.net;
+      if(p.label) {
+         [opts.x,opts.y]=p.label;
+         // In 4.1.69 the attribute API multiplies this field by 100 on disk.
+         opts.fontSize=p.size/100;
+         opts.valueVisible=true;
+         opts.rotation=p.rotation;
+         opts.alignMode=6; // center-bottom on the wire
+      }else{
+         opts.valueVisible=false;
+      }
+      await eda.sch_PrimitiveAttribute.modify(label.getState_PrimitiveId(),opts);
+   }
+   found.add(id);
+}
+return found.size;
+"""
+
+
+def wires_input(p):
+    h=p["height"]
+    return [{"net":w["net"],"line":[z for x,y in w["points"] for z in (x,h-y)]} for w in p["wires"]]
+
+
+def saved_inventory(docs):
+    placements=Counter()
+    nc=Counter()
+    for title,_,path in docs:
+        lib=documents(path)
+        rows=page_rows(lib)
+        aa=attributes(rows)
+        for kind,cid,body in rows:
+            if kind!="COMPONENT":
+                continue
+            a=aa[cid]
+            def val(name): return a.get(name,{}).get("value")
+            ref,unit,sym=val("Designator"),body.get("partId"),val("Symbol")
+            x,y=api_point(body)
+            placements[title,ref,unit,sym,val("Device"),val("Footprint"),x,y]+=1
+            if sym not in lib:
+                raise ValueError(f"{title}: {ref} has no embedded symbol {sym}")
+            for pin,(pid,_) in symbol_pins(lib[sym][1],unit).items():
+                marker=aa.get(f"{cid}-{pid}",{}).get("NO_CONNECT",{})
+                if marker.get("value") in (True,"yes","true","1"):
+                    nc[ref,pin]+=1
+    return placements,nc
+
+
+def draw_layout(plan,data,catalog,base,cli):
+    index=write_seed(base,plan,catalog)
+    tmp=base/"cli-audit"
+    tmp.mkdir()
+    bridge=Bridge(cli,tmp)
+    docs=pages(index)
+    out={"parts":plan["parts"],"pins":plan["connected_pins"],"pages":[]}
+    try:
+        for pg,(title,uuid,file) in zip(plan["pages"],docs,strict=True):
+            assert pg["name"]==title
+            with bridge.session(index):
+                ctx=bridge.open_page(uuid,len(docs))
+                out["editor"]=ctx["version"]
+                simple=wires_input(pg)
+                ids=[]
+                for i in range(0,len(simple),48):
+                    ids+=bridge.on(ctx,uuid,DRAW_WIRES,{"wires":simple[i:i+48]})
+                if len(ids)!=len(simple):raise RuntimeError("not all wires were drawn")
+                canonical={}
+                for id_,w in zip(ids,pg["wires"],strict=True):
+                    p=dict(w)
+                    old=canonical.setdefault(id_,p)
+                    if old["net"]!=w["net"]:raise RuntimeError(f"CLI merged different nets on {title}")
+                    if old.get("label") is None and w.get("label") is not None:
+                        canonical[id_]=p
+                display=[]
+                h=pg["height"]
+                for id_,w in canonical.items():
+                    show=w.get("label")
+                    display.append(dict(id=id_,net=w["net"],label=[show[0],h-show[1]] if show else None,
+                                        rotation=w["rotation"],size=w["size"]))
+                for i in range(0,len(display),44):
+                    bridge.on(ctx,uuid,STYLE,{"styles":display[i:i+44]})
+                rbox=[[8,h-8,pg["width"]-16,h-16]]
+                headings=[]
+                for b in pg["blocks"]:
+                    x,y,r,d=b["frame"]
+                    rbox.append([x,h-y,r-x,d-y])
+                    headings.append({"x":x+10,"y":h-y-15,"text":b["title"],"size":11})
+                rbox.append([pg["width"]-330,87,302,57])
+                headings.append({"x":pg["width"]-319,"y":69,"text":plan["project"],"size":12})
+                headings.append({"x":pg["width"]-319,"y":49,"text":f"{title} / {len(docs)}    {plan['paper']}","size":9})
+                bridge.on(ctx,uuid,ANNOTATE,{"boxes":rbox,"titles":headings})
+            if not file.is_file():raise RuntimeError(f"page was not persisted: {file}")
+            report={"page":title,"native_wires":len(ids),"direct_block_wires":pg["local_wires"]}
+            out["pages"].append(report)
+            print(f"{title} 保存，{len(ids)} 组导线",flush=True)
+        with bridge.session(index):
+            ctx=bridge.open_page(docs[0][1],len(docs))
+            actual=bridge.on(ctx,docs[0][1],NETLIST)
+        json_write(tmp/"native-netlist.json",actual)
+        expected={(r["ref"],p):n for r in data["parts"] for p,n in r["nets"].items()}
+        pin=map_nets(actual)
+        d=[[r,p,expected.get((r,p)),pin.get((r,p))] for r,p in sorted(expected.keys()|pin.keys())
+           if expected.get((r,p))!=pin.get((r,p))]
+        actual_locations,actual_nc=saved_inventory(docs)
+        planned_locations=Counter((p["name"],u["ref"],u["unit"],u["symbol"],u["device"],u.get("footprint"),
+                                   u["at"][0],p["height"]-u["at"][1]) for p in plan["pages"]
+                                  for b in p["blocks"] for u in b["units"])
+        planned_nc=Counter((p["ref"],i) for p in data["parts"] for i in p["nc"])
+        out["expected_nc"]=sum(planned_nc.values())
+        out["actual_nc"]=sum(actual_nc.values())
+        out["missing_nc"]=sorted((planned_nc-actual_nc).elements())
+        out["extra_nc"]=sorted((actual_nc-planned_nc).elements())
+        out["placement_match"]=actual_locations==planned_locations
+        out["symbols_readback"]=sum(actual_locations.values())
+        out["same_parts"]=sorted(r["ref"] for r in data["parts"])==sorted(actual["parts"])
+        out["connected_pins_readback"]=len(pin)
+        out["exact_pin_net_match"]=not d
+        out["differences"]=d
+        out["ok"]=out["same_parts"] and not d and actual_nc==planned_nc and out["placement_match"]
+        out["project"]=index.name
+        print(f"原生读回 {len(pin)} 个接网引脚，差异 {len(d)} 处",flush=True)
+    except Exception as e:
+        out["ok"]=False
+        out["error"]=str(e)
+        raise
+    finally:
+        json_write(tmp/"verification.json",out)
+    return out["ok"]
+
+
+def main():
+    p=argparse.ArgumentParser(description="建立独立的项目骨架，用嘉立创 CLI 画线和保存，重开逐脚验收")
+    p.add_argument("plan",type=Path)
+    p.add_argument("--circuit",type=Path,required=True)
+    p.add_argument("--catalog",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--cli",default="lceda-pro")
+    a=p.parse_args()
+    exe=shutil.which(a.cli)
+    if not exe:p.error("找不到 lceda-pro")
+    try:
+        sys.exit(0 if draw_layout(read_json(a.plan),read_json(a.circuit),read_json(a.catalog),
+                                  a.out.resolve(),exe) else 1)
+    except (RuntimeError,ValueError,OSError) as e:
+        print(str(e),file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__=="__main__":
+    main()

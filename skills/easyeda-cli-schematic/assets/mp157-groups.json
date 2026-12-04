@@ -1,0 +1,124 @@
+{
+  "paper": "A3",
+  "margin": 28,
+  "clearance": 9,
+  "gap": 10,
+  "stub": 25,
+  "label_size": 7,
+  "local_limit": 285,
+  "groups": [
+    {
+      "id": "core",
+      "title": "主控与存储 / MPU, DDR3L and eMMC",
+      "anchors": [
+        "U1",
+        "U2",
+        "U5"
+      ]
+    },
+    {
+      "id": "core-supply",
+      "title": "处理器与内存电源 / MPU and DDR supplies",
+      "net_patterns": [
+        "VDD_CORE",
+        "VDD_DDR",
+        "VDDA_1V8",
+        "VTT_DDR"
+      ]
+    },
+    {
+      "id": "power",
+      "title": "系统电源 / STPMIC1 and power key",
+      "anchors": [
+        "U4",
+        "B1"
+      ],
+      "net_patterns": [
+        "VDDA"
+      ]
+    },
+    {
+      "id": "clock",
+      "title": "时钟、启动与指示灯 / Clocks, boot and LEDs",
+      "anchors": [
+        "Y1",
+        "Y4",
+        "J10",
+        "D1",
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "USB 电源与接口 / Type-C and USB host",
+      "anchors": [
+        "J1",
+        "J2",
+        "U10",
+        "U11"
+      ],
+      "net_patterns": [
+        "VDD_USB"
+      ]
+    },
+    {
+      "id": "eth",
+      "title": "有线网络 / Ethernet",
+      "anchors": [
+        "U12",
+        "J3",
+        "Y2"
+      ],
+      "net_patterns": [
+        "VDDA_PHY"
+      ]
+    },
+    {
+      "id": "wifi",
+      "title": "无线 / Wi-Fi and Bluetooth",
+      "anchors": [
+        "U13",
+        "J4",
+        "Y3"
+      ]
+    },
+    {
+      "id": "display",
+      "title": "AMOLED 与触摸 / Display, touch and sequencing",
+      "anchors": [
+        "J6",
+        "U16",
+        "U17",
+        "U18",
+        "U19",
+        "U21",
+        "U22",
+        "U25",
+        "U26",
+        "U27",
+        "U28"
+      ],
+      "net_patterns": [
+        "LCD_1V8",
+        "LCD_*",
+        "OLED_*",
+        "PANEL_*",
+        "TP_*"
+      ]
+    },
+    {
+      "id": "io",
+      "title": "通信与调试 / CAN, RS485, debug and GPIO",
+      "anchors": [
+        "U14",
+        "U15",
+        "J7",
+        "J8",
+        "J9",
+        "J11",
+        "J12"
+      ]
+    }
+  ]
+}

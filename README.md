@@ -89,4 +89,6 @@ python -m pcb_revcheck dfm out/mechanical-check --rules examples/dfm.toml
 
 [`easyeda-hardware-design`](skills/easyeda-hardware-design/SKILL.md) 是可独立使用的 Codex 技能。它用 EasyEdaTool 拉立创草稿库或画封装，用厂商 PDF 和顶底图复核焊盘，并从参考网表、PDF 或位图重建按功能分块的可编辑原理图。生成时把比赛文字、参赛人和实际项目名写在每页右下角。参考图不可读的连接先记为待确认，不作为已知网络。详见 [可运行的 555 样例](skills/easyeda-hardware-design/references/easyeda-delivery.md)。
 
+[`easyeda-cli-schematic`](skills/easyeda-cli-schematic/SKILL.md) 是独立的原理图排版技能。它用已核对的网表和符号库重新计算功能分组、分页和走线，用嘉立创 EDA CLI 画线并保存可编辑工程。Python 从落盘工程生成离线 SVG。无需旧布局 TOML，也不依赖 EasyEdaTool 执行文件。详见 [从网表绘制与验收](skills/easyeda-cli-schematic/references/from-netlist.md)。
+
 #嘉立创EDA AI生态热身赛
