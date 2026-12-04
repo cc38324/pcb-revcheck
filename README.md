@@ -77,4 +77,8 @@ python -m pcb_revcheck dfm out/mechanical-check --rules examples/dfm.toml
 
 格式与检查参考 [EasyEDA Format Skill](https://github.com/easyeda/easyeda-format-skill)、[EasyEDA EPRJ3 Skill](https://github.com/easyeda/easyeda-eprj3-skill)、[嘉立创专业版设计规则](https://prodocs.lceda.cn/cn/pcb/design-design-rule/) 和本地 EasyEdaTool 的 `eprj3.rs`、`dfm.rs`。
 
+## 封装与原理图技能
+
+[`easyeda-hardware-design`](skills/easyeda-hardware-design/SKILL.md) 是可独立使用的 Codex 技能。它用 EasyEdaTool 拉立创草稿库或画封装，用厂商 PDF 和顶底图复核焊盘，并从参考网表、PDF 或位图重建按功能分块的可编辑原理图。生成时把比赛文字、参赛人和实际项目名写在每页右下角。参考图不可读的连接先记为待确认，不作为已知网络。详见 [可运行的 555 样例](skills/easyeda-hardware-design/references/easyeda-delivery.md)。
+
 #嘉立创EDA AI生态热身赛

@@ -1,0 +1,4 @@
+interface:
+  display_name: "嘉立创封装与原理图设计"
+  short_description: "从厂商封装和参考电路生成可逐脚核对的嘉立创专业版工程"
+  default_prompt: "使用 $easyeda-hardware-design，从数据手册、网表或原理图底图生成封装和按功能分块的原理图。"
