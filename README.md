@@ -54,6 +54,20 @@ python -m pcb_revcheck cad inspect drawing.dwg --dwg-converter "C:/tools/libredw
 
 支持模型空间内平行于 XY 的线、圆、圆弧、2D 折线（含 bulge）、椭圆、样条和本地块参照。板边可由多段拼接，默认接点公差 0.01 mm；曲线转换为折线，圆弧分段偏差目标不超过 0.005 mm。安装孔只接受 `CIRCLE`，其他闭合形状可作为内切口。选中层存在不支持的几何时会报错并可查看图层清单；只查图不会改写输入。
 
+### 导入板边与安装孔
+
+```powershell
+python -m pcb_revcheck cad import examples/mechanical.dxf path/to/project --replace-outline -o out/mechanical-check
+python -m pcb_revcheck dfm out/mechanical-check --rules examples/dfm.toml
+```
+
+打开输出目录中保留原名称的 `.eprj3` 索引即可查看副本。也可用 `-o out/mechanical-check.epcb2` 只生成 PCB 文件。已有板边时需要 `--replace-outline`；只导入安装孔时保留原板边。原工程和图纸不改写，输出必须是新路径且不放在输入工程里。
+
+- 一个外板框和内部切口写入板边层。不能导入未闭合、自交或相接的轮廓及多个外板框。
+- 金属化与非金属化安装孔分别写成 `plated: true` 和 `plated: false` 的多层钻孔焊盘。PTH 默认单边铜焊环 0.3 mm，可用 `--pth-annular-mm` 调整，默认不接网。NPTH 不加铜焊环。
+- 相同孔位、孔径和金属化的现有圆孔会复用。冲突、穿边或重叠时停止。CAD 坐标默认与 PCB 的 Y 向上一致，可先 `--rotate-deg` 再 `--offset-mm X Y` 对齐，并用相同参数预览。
+- 修改机械几何会清理已有铺铜填充缓存，但保留铺铜定义。打开副本后重建覆铜并运行完整 DRC，尤其核对新增孔对走线和铜面的影响。
+
 ## 文件格式与范围
 
 - 按位号和焊盘号对比逻辑网络分配。不同版本的内部记录 ID 可以不同。

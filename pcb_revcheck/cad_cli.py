@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .cad import DEFAULT_JOIN_MM, drawing_summary, map_layers, read_drawing, select_geometry, write_svg
 from .cad_ezdxf import UNIT_MM
+from .cad_import import import_geometry
 from .eda import InputError
 
 
@@ -28,12 +29,19 @@ def _cad_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="pcb-revcheck cad", description="查阅 DXF / DWG 机械图纸")
+    parser = argparse.ArgumentParser(prog="pcb-revcheck cad", description="查阅 DXF / DWG 机械图纸或导入到 PCB 副本")
     sub = parser.add_subparsers(dest="command", required=True)
     inspect = sub.add_parser("inspect", help="查看图层、板框、安装孔及 SVG 预览")
     _cad_arguments(inspect)
     inspect.add_argument("--svg", type=Path, help="写一张新的 SVG 预览")
     inspect.add_argument("--show-all", action="store_true", help="SVG 同时显示未指定的图层")
+    insert = sub.add_parser("import", help="导入板边和安装孔到新 PCB 或工程副本")
+    _cad_arguments(insert)
+    insert.add_argument("pcb", type=Path, help="输入 .eprj3、工程目录或 .epcb2")
+    insert.add_argument("--output", "-o", required=True, type=Path, help="新工程目录或新 .epcb2 文件")
+    insert.add_argument("--board", help="PCB 文件名（可省略 .epcb2）")
+    insert.add_argument("--replace-outline", action="store_true", help="在输出副本上替换已有板框")
+    insert.add_argument("--pth-annular-mm", type=float, default=0.3, help="新金属化孔的单边铜焊环（默认 0.3 mm）")
     args = parser.parse_args(argv)
     try:
         drawing = read_drawing(args.drawing, args.units, args.dwg_converter)
@@ -43,6 +51,19 @@ def main(argv: list[str]) -> int:
             explicit=args.explicit_layers,
         )
         report = drawing_summary(drawing, mapped)
+        if args.command == "import":
+            geometry = select_geometry(drawing, mapped, args.join_mm)
+            outcome = import_geometry(
+                geometry, args.pcb, args.output, board=args.board, replace_outline=args.replace_outline,
+                pth_annular_mm=args.pth_annular_mm,
+            )
+            data = outcome.as_json()
+            data["unmapped_circles"] = report["unmapped_circles"]
+            if args.json:
+                print(json.dumps(data, indent=2))
+            else:
+                _print_import(data)
+            return 0
         try:
             geometry = select_geometry(drawing, mapped, args.join_mm)
         except InputError as exc:
@@ -52,14 +73,25 @@ def main(argv: list[str]) -> int:
         if args.svg:
             write_svg(args.svg, drawing, mapped, show_all=args.show_all)
             report["svg"] = str(args.svg)
-    except (ValueError, OSError, UnicodeError) as exc:
-        print(f"无法查阅图纸：{exc}", file=sys.stderr)
+    except (ValueError, OSError, OverflowError) as exc:
+        action = "导入图纸" if args.command == "import" else "查阅图纸"
+        print(f"无法{action}：{exc}", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(report, indent=2))
     else:
         _print_inspect(report)
     return 0 if report["ok"] else 1
+
+
+def _print_import(report: dict) -> None:
+    print(f"已写入 {report['eprj3'] or report['pcb']}")
+    print(f"  板边闭环 {report['outline_rings_written']} 个，PTH {report['pth_written']} 个，"
+          f"NPTH {report['npth_written']} 个，复用安装孔 {len(report['holes_reused'])} 个")
+    if count := report["unmapped_circles"]:
+        print(f"未指定用途的圆 {count} 个，未导入")
+    if count := report["pour_caches_cleared"]:
+        print(f"已清除 {count} 条旧铺铜填充缓存，保留铺铜定义，请在 EDA 中重新覆铜")
 
 
 def _print_inspect(report: dict) -> None:

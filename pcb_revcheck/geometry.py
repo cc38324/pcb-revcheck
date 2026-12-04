@@ -268,7 +268,7 @@ def closed_rings(paths: tuple[Path2, ...], tolerance: float) -> tuple[Path2, ...
                 clean.append(p)
         if len(clean) < 2:
             raise ValueError("板框有零长度边")
-        if dist(clean[0], clean[-1]) <= tolerance:
+        if len(clean) >= 3 and dist(clean[0], clean[-1]) <= tolerance:
             rings.append((*clean[:-1], clean[0]))
         else:
             i = len(open_paths)

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pcb-revcheck"
 version = "0.1.0"
-description = "Read-only revision checks for EasyEDA Pro PCB projects"
+description = "Revision and manufacturing checks with CAD import for EasyEDA Pro PCB projects"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

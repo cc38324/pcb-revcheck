@@ -11,4 +11,6 @@
 
 制造检查在同一份活动记录上解析元件、封装实例、焊盘、钻孔和板边，统一使用毫米与 Y 向上。无法解析内嵌封装时返回输入错误，不把未知几何当通过。网表比较仍不依赖物理封装，旧的最小网表示例可继续检查。
 
+CAD 可选插件统一输出毫米几何。DXF 经 ezdxf 解码，DWG 先交给外置 LibreDWG 转为临时 DXF，再走相同的图层分类、闭环检查、预览与写盘路径。导入只向副本的 PCB 文档追加记录和删除标记，并同步该 PCB 的索引版本。原理图、封装和走线记录保留。 [ezdxf 的 DXF 单位说明](https://ezdxf.readthedocs.io/en/stable/howto/document.html)
+
 参考 [SVG viewBox](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/viewBox)、[Chrome 无头截图](https://developer.chrome.com/docs/automation-and-testing/headless-cli) 和 [Playwright 截图](https://playwright.dev/docs/screenshots)。

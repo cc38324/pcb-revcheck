@@ -210,6 +210,10 @@ def read_documents(text: str, path: Path) -> tuple[Document, dict[tuple[str, str
                         documents[key] = Document(*key)
                     document = documents[key]
                     document.header_lines.append(number - 1)
+                    ticket = header.get("ticket", 0)  # Native V3 heads may omit it.
+                    if type(ticket) is not int or ticket < 0:
+                        raise ValueError("文档头的 ticket 无效")
+                    document.max_ticket = max(document.max_ticket, ticket)
                 continue
             key = header.get("id", "DELETE_DOC" if kind == "DELETE_DOC" else None)
             ticket = header.get("ticket")

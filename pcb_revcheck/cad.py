@@ -191,6 +191,7 @@ def write_svg(path: Path, drawing: Drawing, roles: dict[str, str], *, show_all=F
     x0, y0, x1, y1 = extent(p for e in visible for line in e.paths for p in line)
     margin = max((x1 - x0), (y1 - y0), 1.0) * 0.04
     w, h = x1 - x0 + margin * 2, y1 - y0 + margin * 2
+    stroke = max(w, h) / 650
     colors = {"OUTLINE": "#087c53", "PTH": "#1463ca", "NPTH": "#b95708"}
     header = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0 - margin:.8g} {-y1 - margin:.8g} {w:.8g} {h:.8g}" '
               f'width="1000" height="{max(180, min(900, round(1000 * h / w)))}" role="img">\n'
@@ -202,17 +203,17 @@ def write_svg(path: Path, drawing: Drawing, roles: dict[str, str], *, show_all=F
         for e in sorted(visible, key=lambda e: e.layer in roles):
             role = roles.get(e.layer, "drawing")
             color = colors.get(role, "#64748b")
-            out.write(f'<g class="{role}" fill="none" stroke="{color}" stroke-width="1.4">\n'
+            out.write(f'<g class="{role}" fill="none" stroke="{color}" stroke-width="{stroke:.8g}" '
+                      'stroke-linecap="round" stroke-linejoin="round">\n'
                       f'<title>{escape(e.layer)} · {escape(e.kind)} · {escape(e.handle)}</title>\n')
             if e.circle is not None:
                 x, y = e.circle.center_mm
                 r = e.circle.diameter_mm / 2
                 fill = color if role in ("PTH", "NPTH") else "none"
-                out.write(f'<circle cx="{x:.8g}" cy="{-y:.8g}" r="{r:.8g}" fill="{fill}" '
-                          'fill-opacity="0.17" vector-effect="non-scaling-stroke"/>\n')
+                out.write(f'<circle cx="{x:.8g}" cy="{-y:.8g}" r="{r:.8g}" fill="{fill}" fill-opacity="0.17"/>\n')
             else:
                 for line in e.paths:
                     coords = " ".join(f"{x:.8g},{-y:.8g}" for x, y in line)
-                    out.write(f'<polyline points="{coords}" vector-effect="non-scaling-stroke"/>\n')
+                    out.write(f'<polyline points="{coords}"/>\n')
             out.write("</g>\n")
         out.write("</svg>\n")
