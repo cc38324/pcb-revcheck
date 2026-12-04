@@ -40,6 +40,20 @@ python -m pcb_revcheck before after --expect expected.json --dfm --json
 
 贴片外廓取封装元件外形层与贴片焊盘在器件局部坐标系下的包络，没有外形层时退回焊盘包络。GND 检查只验证已声明的连接方式，不验证客户端重新覆铜后是否实际形成完整热焊辐条。报告涵盖上述规则，不能替代完整 DRC、Gerber 或装配签核。
 
+## CAD 查图
+
+```powershell
+python -m pip install ".[cad]"
+python -m pcb_revcheck cad inspect examples/mechanical.dxf --svg mechanical-preview.svg --json
+python -m pcb_revcheck cad inspect drawing.dwg --dwg-converter "C:/tools/libredwg/dwg2dxf.exe"
+```
+
+用浏览器打开 SVG，绿色是板边，蓝色是金属化安装孔（PTH），橙色是非金属化安装孔（NPTH）。`--show-all` 同时显示未被选中的几何。DWG 需安装 LibreDWG 的 `dwg2dxf`，可放入 PATH 或显式指定。DXF 不需要转换器。 [LibreDWG 下载](https://github.com/LibreDWG/libredwg/releases)
+
+图层名优先用 `OUTLINE`、`PTH`、`NPTH`，也可用 `--outline-layer`、`--pth-layer`、`--npth-layer` 显式映射，每种参数可重复。`--explicit-layers` 关闭自动匹配。未分类的圆会单独计数，不从孔径推断是否镀铜。没有有效 `$INSUNITS` 的图纸必须用 `--units` 指定单位，例如 `--units mm`。
+
+支持模型空间内平行于 XY 的线、圆、圆弧、2D 折线（含 bulge）、椭圆、样条和本地块参照。板边可由多段拼接，默认接点公差 0.01 mm；曲线转换为折线，圆弧分段偏差目标不超过 0.005 mm。安装孔只接受 `CIRCLE`，其他闭合形状可作为内切口。选中层存在不支持的几何时会报错并可查看图层清单；只查图不会改写输入。
+
 ## 文件格式与范围
 
 - 按位号和焊盘号对比逻辑网络分配。不同版本的内部记录 ID 可以不同。

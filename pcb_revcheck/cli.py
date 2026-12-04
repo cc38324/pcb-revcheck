@@ -13,6 +13,10 @@ from .review import Change, compare, read_expected
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["cad"]:
+        from .cad_cli import main as cad_main
+
+        return cad_main(argv[1:])
     if argv[:1] == ["dfm"]:
         return _dfm(argv[1:])
     if argv[:1] == ["compare"]:
@@ -23,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
 def _compare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化",
-        epilog="其他命令：pcb-revcheck dfm --help（单板制造检查）",
+        epilog="其他命令：pcb-revcheck dfm --help（制造检查）、pcb-revcheck cad --help（CAD 查图）",
     )
     parser.add_argument("before", type=Path, help="基线 .eprj3、工程目录或 .epcb2")
     parser.add_argument("after", type=Path, help="新版 .eprj3、工程目录或 .epcb2")
