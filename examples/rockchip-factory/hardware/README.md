@@ -1,16 +1,16 @@
-# RK3588 与 RK806-1 验证试板
+# RK3588 样例的原生工程与规则验证输入
 
-[`board.toml`](board.toml) 是试板的设计输入，包含已确认的少量引脚和接地例外。配合 [`board-rules.json`](../spec/board-rules.json) 检查规则绑定。本目录没有已布线的 `.eprj3` 或可生产的硬件。
+[RK3588-CarDisplay](RK3588-CarDisplay/RK3588-CarDisplay.eprj3) 是本目录唯一可编辑的项目。用嘉立创 EDA 专业版打开索引，保留同目录的 `sch/` 文件。它是基于 CM3588 模组的车机屏幕载板原理图，不含 PCB。
 
-已有 `factory build` 生成的两个器件草稿库时，可用 [`scripts/run_demo.py`](../scripts/run_demo.py) 生成独立试板数据，输出到样例 `out/`。[`scripts/verify_rk806_stencil.py`](../scripts/verify_rk806_stencil.py) 只在临时试片上验证钢网几何。
+[车机需求](../spec/car-display/requirements.md) · [验收和联调](../spec/car-display/acceptance.md) · [脚位与器件来源](../library/car-display/README.md)
+
+原生输出基于 [载板电路输入脚本](../scripts/car_display_design.py)，不用旧版工程几何。要从已保存工程复验，在仓库根执行：
 
 ```powershell
-$sample = 'examples/rockchip-factory'
-$run = "$sample/out/board-check"
-$soc = "$sample/out/library-build/rk3588"
-$pmic = "$sample/out/library-build/rk806-1"
-python "$sample/scripts/run_demo.py" --rk3588 $soc --rk806 $pmic --out "$run/RK3588_RK806_Factory_Review"
-python "$sample/scripts/verify_rk806_stencil.py" $pmic --out "$run/stencil-audit.json"
+python examples/rockchip-factory/scripts/draw_car_display.py verify --run verify-car-display
+python skills/easyeda-cli-schematic/scripts/preview_svg.py examples/rockchip-factory/hardware/RK3588-CarDisplay --out examples/rockchip-factory/out/car-display-preview
 ```
 
-将 `$soc`、`$pmic` 设为实际草稿目录。脚本依赖本机可调用的 EasyEdaTool，可以指定 `--tool`。
+`prepare` 可只计算原理图布局和端点输入，对原工程不作写入。项目初次创建通过 `draw` 原位建在上述最终地址，已存在时拒绝重建。原位增量变更遵循仓库主分支和嘉立创客户端的保存流程。
+
+[`board.toml`](board.toml) 保留原有 RK3588/RK806-1 小范围规则试板的数据，请勿和车机项目连通性合并。它与 [试板规则](../spec/board-rules.json) 记录 USB2 局部规则和定点接地例外，不是已布线 PCB。

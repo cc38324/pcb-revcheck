@@ -1,0 +1,143 @@
+{
+  "name": "RK3588 车机屏幕开发板",
+  "owner_uuid": "7428cf02c3403e5a",
+  "creator_uuid": "7428cf02c3403e5a",
+  "created_at": "2026-12-04 10:32:38",
+  "updated_at": "2026-12-04 10:32:38",
+  "modifier_uuid": "7428cf02c3403e5a",
+  "content": "",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "7428cf02c3403e5a",
+  "pcb_count": 0,
+  "format": "folder",
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  },
+  "profile": {
+    "boards": {
+      "28736e89b69d36a3": {
+        "uuid": "28736e89b69d36a3",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "d39b8ca787c40add": {
+        "uuid": "d39b8ca787c40add",
+        "name": "Schematic1",
+        "board": "",
+        "source": "",
+        "version": "1796380753009",
+        "updateTime": 1796380753009
+      }
+    },
+    "sheets": {
+      "ead5746ae78e008b": {
+        "uuid": "ead5746ae78e008b",
+        "title": "P01",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "749754acdeef2867": {
+        "uuid": "749754acdeef2867",
+        "title": "P02",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.1,
+        "source": "",
+        "version": "1796380369697",
+        "updateTime": 1796380369697
+      },
+      "45cdc620593f6245": {
+        "uuid": "45cdc620593f6245",
+        "title": "P03",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.2,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "86adfb9aedb25791": {
+        "uuid": "86adfb9aedb25791",
+        "title": "P04",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.3,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "4da9430334dc174c": {
+        "uuid": "4da9430334dc174c",
+        "title": "P05",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.4,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "3193ec241e11210e": {
+        "uuid": "3193ec241e11210e",
+        "title": "P06",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.5,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "f6bb423b18207296": {
+        "uuid": "f6bb423b18207296",
+        "title": "P07",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.6,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "05fb685c6d6e52d5": {
+        "uuid": "05fb685c6d6e52d5",
+        "title": "P08",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.7000000000000002,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "0de465f1e29ebc61": {
+        "uuid": "0de465f1e29ebc61",
+        "title": "P09",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.8,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      },
+      "34f83dea2931b752": {
+        "uuid": "34f83dea2931b752",
+        "title": "P10",
+        "schematic_uuid": "d39b8ca787c40add",
+        "zIndex": 1.9,
+        "source": "",
+        "version": "1796380926958",
+        "updateTime": 1796380926958
+      }
+    },
+    "pcbs": {},
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "7428cf02c3403e5a"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  }
+}
