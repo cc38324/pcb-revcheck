@@ -1,0 +1,116 @@
+# 仅为技能演示的 5 V 原理图。网表由已核对的 ne555-reference.json 填入。
+[project]
+name = "555定时器功能样例"
+schematic = "555定时器"
+sheet = "定时电路"
+time = "2026-12-04 12:00:00"
+
+[board]
+outline = [[0, 0], [50, 0], [50, 30], [0, 30]]
+
+[schematic]
+layout = "pages"
+size = "A4"
+ground = ["GND"]
+power = ["+5V"]
+
+[[symbols]]
+name = "PORT2"
+designator = "J"
+left = [["1", "SIGNAL"], ["2", "GND"]]
+
+[[symbols]]
+name = "NE555D8"
+designator = "U"
+description = "Texas Instruments NE555DR"
+ic = true
+left = [["8", "VCC"], ["4", "RESET"], ["5", "CONT"], ["1", "GND"]]
+right = [["3", "OUT"], ["7", "DISCH"], ["6", "THRES"], ["2", "TRIG"]]
+
+[[footprints]]
+name = "TI_NE555DR_D0008A"
+package = "dual"
+pins = 8
+pitch = 1.27
+span = 5.40
+pad_length = 1.55
+pad_width = 0.60
+body = [4.9, 3.9]
+
+[[blocks]]
+name = "PWR"
+title = "电源输入与去耦"
+
+[[blocks]]
+name = "OSC"
+title = "555 定时与振荡"
+
+[[blocks]]
+name = "OUT"
+title = "输出与负载"
+
+[[parts]]
+ref = "J1"
+sym = "PORT2"
+fp = "HDR-1x2-2.54"
+value = "5V电源"
+group = "PWR"
+pcb = [5,6]
+
+[[parts]]
+ref = "C2"
+sym = "CAP"
+fp = "C0603"
+value = "10nF"
+group = "PWR"
+pcb = [11,11]
+
+[[parts]]
+ref = "U1"
+sym = "NE555D8"
+fp = "TI_NE555DR_D0008A"
+value = "NE555DR"
+group = "OSC"
+pcb = [23,14]
+nc = ["5"]
+attrs = [["Manufacturer", "Texas Instruments"], ["Manufacturer Part", "NE555DR"], ["Supplier Part", "C7593"]]
+
+[[parts]]
+ref = "R1"
+sym = "RES"
+fp = "R0603"
+value = "5k"
+group = "OSC"
+pcb = [16,16]
+
+[[parts]]
+ref = "R2"
+sym = "RES"
+fp = "R0603"
+value = "3k"
+group = "OSC"
+pcb = [29,16]
+
+[[parts]]
+ref = "C1"
+sym = "CAP"
+fp = "C0603"
+value = "150nF"
+group = "OSC"
+pcb = [25,22]
+
+[[parts]]
+ref = "R3"
+sym = "RES"
+fp = "R0603"
+value = "1k"
+group = "OUT"
+pcb = [36,15]
+
+[[parts]]
+ref = "J2"
+sym = "PORT2"
+fp = "HDR-1x2-2.54"
+value = "定时输出"
+group = "OUT"
+pcb = [45,6]

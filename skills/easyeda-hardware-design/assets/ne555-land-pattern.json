@@ -1,0 +1,183 @@
+{
+  "schema": "reviewed-land-pattern/v1",
+  "name": "TI_NE555DR_D0008A",
+  "manufacturer": "Texas Instruments",
+  "mpn": "NE555DR",
+  "package": "D0008A (SOIC-8)",
+  "source": "https://www.ti.com/lit/ds/symlink/ne555.pdf",
+  "drawing_locator": "SLFS022K, PDF p. 30-32. D0008A 4214825/C, land pattern p. 31. Typical package body 3.9 x 4.9 mm.",
+  "unit": "mm",
+  "view": "top",
+  "mirror": null,
+  "rotation": 90,
+  "origin": [
+    0,
+    0
+  ],
+  "body": [
+    3.9,
+    4.9
+  ],
+  "pin1": "1",
+  "expected_pins": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8"
+  ],
+  "unresolved": [],
+  "pads": [
+    {
+      "pin": "1",
+      "at": [
+        -2.7,
+        1.905
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "2",
+      "at": [
+        -2.7,
+        0.635
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "3",
+      "at": [
+        -2.7,
+        -0.635
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "4",
+      "at": [
+        -2.7,
+        -1.905
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "5",
+      "at": [
+        2.7,
+        -1.905
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "6",
+      "at": [
+        2.7,
+        -0.635
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "7",
+      "at": [
+        2.7,
+        0.635
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    },
+    {
+      "pin": "8",
+      "at": [
+        2.7,
+        1.905
+      ],
+      "size": [
+        1.55,
+        0.6
+      ],
+      "shape": "RECT",
+      "radius": 0.05
+    }
+  ],
+  "silk": [
+    [
+      [
+        -1.95,
+        2.45
+      ],
+      [
+        1.95,
+        2.45
+      ]
+    ],
+    [
+      [
+        -1.95,
+        -2.45
+      ],
+      [
+        1.95,
+        -2.45
+      ]
+    ],
+    [
+      [
+        -2.85,
+        2.55
+      ],
+      [
+        -3.05,
+        2.75
+      ],
+      [
+        -2.85,
+        2.95
+      ],
+      [
+        -2.65,
+        2.75
+      ],
+      [
+        -2.85,
+        2.55
+      ]
+    ]
+  ]
+}

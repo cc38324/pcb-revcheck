@@ -1,0 +1,173 @@
+{
+  "schema": "reviewed-pin-net/v1",
+  "source": "TI SLFS022K，PDF 第 2 页引脚定义、第 12 页 Figure 6-5 与 6-6。本示例另加 J1、J2。",
+  "parts": [
+    {
+      "ref": "J1",
+      "value": "5V电源"
+    },
+    {
+      "ref": "C2",
+      "value": "10nF"
+    },
+    {
+      "ref": "U1",
+      "value": "NE555DR"
+    },
+    {
+      "ref": "R1",
+      "value": "5k"
+    },
+    {
+      "ref": "R2",
+      "value": "3k"
+    },
+    {
+      "ref": "C1",
+      "value": "150nF"
+    },
+    {
+      "ref": "R3",
+      "value": "1k"
+    },
+    {
+      "ref": "J2",
+      "value": "定时输出"
+    }
+  ],
+  "pins": [
+    {
+      "ref": "J1",
+      "pin": "1",
+      "net": "+5V",
+      "evidence": "演示工程加入的 5 V 输入端"
+    },
+    {
+      "ref": "J1",
+      "pin": "2",
+      "net": "GND",
+      "evidence": "演示工程加入的 5 V 输入端"
+    },
+    {
+      "ref": "C2",
+      "pin": "1",
+      "net": "+5V",
+      "evidence": "TI p.12 Figure 6-5 电源去耦，连 VCC，不是 CONT"
+    },
+    {
+      "ref": "C2",
+      "pin": "2",
+      "net": "GND",
+      "evidence": "TI p.12 Figure 6-5 电源去耦，连 VCC，不是 CONT"
+    },
+    {
+      "ref": "U1",
+      "pin": "1",
+      "net": "GND",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "2",
+      "net": "TIMING",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "3",
+      "net": "OUT",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "4",
+      "net": "+5V",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "5",
+      "net": null,
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "6",
+      "net": "TIMING",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "7",
+      "net": "DISCH",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "U1",
+      "pin": "8",
+      "net": "+5V",
+      "evidence": "TI p.2 D package pin map / p.12 Figure 6-5"
+    },
+    {
+      "ref": "R1",
+      "pin": "1",
+      "net": "+5V",
+      "evidence": "TI p.12 Figure 6-5 R_A"
+    },
+    {
+      "ref": "R1",
+      "pin": "2",
+      "net": "DISCH",
+      "evidence": "TI p.12 Figure 6-5 R_A"
+    },
+    {
+      "ref": "R2",
+      "pin": "1",
+      "net": "DISCH",
+      "evidence": "TI p.12 Figure 6-5 R_B"
+    },
+    {
+      "ref": "R2",
+      "pin": "2",
+      "net": "TIMING",
+      "evidence": "TI p.12 Figure 6-5 R_B"
+    },
+    {
+      "ref": "C1",
+      "pin": "1",
+      "net": "TIMING",
+      "evidence": "TI p.12 Figure 6-5 C"
+    },
+    {
+      "ref": "C1",
+      "pin": "2",
+      "net": "GND",
+      "evidence": "TI p.12 Figure 6-5 C"
+    },
+    {
+      "ref": "R3",
+      "pin": "1",
+      "net": "+5V",
+      "evidence": "TI p.12 Figure 6-5 R_L 连接 VCC 与输出"
+    },
+    {
+      "ref": "R3",
+      "pin": "2",
+      "net": "OUT",
+      "evidence": "TI p.12 Figure 6-5 R_L 连接 VCC 与输出"
+    },
+    {
+      "ref": "J2",
+      "pin": "1",
+      "net": "OUT",
+      "evidence": "演示工程加入的 OUT 与 GND 接口"
+    },
+    {
+      "ref": "J2",
+      "pin": "2",
+      "net": "GND",
+      "evidence": "演示工程加入的 OUT 与 GND 接口"
+    }
+  ],
+  "unresolved": []
+}
