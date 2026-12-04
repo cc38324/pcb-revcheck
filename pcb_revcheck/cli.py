@@ -6,23 +6,41 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from .dfm import FabReport, check_board, read_rules
 from .eda import InputError, read_pcb
 from .review import Change, compare, read_expected
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化")
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["dfm"]:
+        return _dfm(argv[1:])
+    if argv[:1] == ["compare"]:
+        argv = argv[1:]
+    return _compare(argv)
+
+
+def _compare(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化",
+        epilog="其他命令：pcb-revcheck dfm --help（单板制造检查）",
+    )
     parser.add_argument("before", type=Path, help="基线 .eprj3、工程目录或 .epcb2")
     parser.add_argument("after", type=Path, help="新版 .eprj3、工程目录或 .epcb2")
     parser.add_argument("--board", help="两版均使用的 PCB 文件名（可省略 .epcb2）")
     parser.add_argument("--expect", type=Path, help="预期变更 JSON，省略时要求没有变更")
+    parser.add_argument("--dfm", action="store_true", help="同时用制造规则检查新版 PCB")
+    parser.add_argument("--rules", type=Path, help="与 --dfm 同用，载入制造规则 TOML")
     parser.add_argument("--json", action="store_true", help="输出 JSON 报告")
     args = parser.parse_args(argv)
+    if args.rules is not None and not args.dfm:
+        parser.error("--rules 必须和 --dfm 同用")
 
     try:
         before = read_pcb(args.before, args.board)
         after = read_pcb(args.after, args.board)
         expected = read_expected(args.expect) if args.expect is not None else ()
+        dfm = check_board(args.after, args.board, read_rules(args.rules)) if args.dfm else None
     except (InputError, OSError, UnicodeError) as exc:
         print(f"无法验收：{exc}", file=sys.stderr)
         return 2
@@ -31,17 +49,20 @@ def main(argv: list[str] | None = None) -> int:
     actual_set, expected_set = set(actual), set(expected)
     unexpected = tuple(item for item in actual if item not in expected_set)
     missing = tuple(item for item in expected if item not in actual_set)
-    passed = not (unexpected or missing)
+    passed = not (unexpected or missing) and (dfm is None or dfm.ok)
 
     if args.json:
-        print(json.dumps({
+        report = {
             "ok": passed,
             "before": {"pcb": before.name, "connected_pads": len(before.nets)},
             "after": {"pcb": after.name, "connected_pads": len(after.nets)},
             "changes": [asdict(change) for change in actual],
             "unexpected": [asdict(change) for change in unexpected],
             "missing": [asdict(change) for change in missing],
-        }, indent=2))
+        }
+        if dfm is not None:
+            report["dfm"] = dfm.as_json()
+        print(json.dumps(report, indent=2))
     else:
         print(f"{before.name} → {after.name}，已接网焊盘 {len(before.nets)} → {len(after.nets)}")
         for change in actual:
@@ -49,8 +70,42 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{label}] {_describe(change)}")
         for change in missing:
             print(f"  [未发生] {_describe(change)}")
+        if dfm is not None:
+            _print_dfm(dfm)
         print("验收通过" if passed else "验收未通过")
     return 0 if passed else 1
+
+
+def _dfm(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="pcb-revcheck dfm", description="用制造规则检查单块 PCB")
+    parser.add_argument("pcb", type=Path, help=".eprj3、工程目录或 .epcb2")
+    parser.add_argument("--board", help="PCB 文件名（可省略 .epcb2）")
+    parser.add_argument("--rules", type=Path, help="制造规则 TOML")
+    parser.add_argument("--json", action="store_true", help="输出 JSON 报告")
+    args = parser.parse_args(argv)
+    try:
+        report = check_board(args.pcb, args.board, read_rules(args.rules))
+    except (InputError, OSError, UnicodeError) as exc:
+        print(f"无法进行制造检查：{exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report.as_json(), indent=2))
+    else:
+        _print_dfm(report)
+    return 0 if report.ok else 1
+
+
+def _print_dfm(report: FabReport) -> None:
+    holes = " / ".join(f"{key} {count}" for key, count in report.holes.items())
+    print(f"{report.pcb} 制造检查，焊盘 {report.pads}，钻孔 {holes}")
+    print(f"  检查 GND 铺铜连接 {report.ground_connections_checked} 处，插件焊脚 {report.dip_pins_checked} 个")
+    for issue in report.issues:
+        other = f" ↔ {issue.other}" if issue.other else ""
+        layer = f"，层 {issue.layer}" if issue.layer is not None else ""
+        where = f"，({issue.location_mm[0]:.3f}, {issue.location_mm[1]:.3f}) mm" if issue.location_mm else ""
+        margin = f"，实测 {issue.measured_mm:.3f} mm，要求 ≥ {issue.limit_mm:g} mm" if issue.limit_mm else ""
+        print(f"  [{issue.code}] {issue.subject}{other}{layer} {issue.message}{margin}{where}")
+    print(f"制造检查发现 {len(report.issues)} 个错误" if report.issues else "所选制造规则通过")
 
 
 def _describe(change: Change) -> str:

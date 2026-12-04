@@ -50,6 +50,7 @@ class Component:
 @dataclass(frozen=True, slots=True)
 class GeometryBoard:
     name: str
+    path: Path
     doc: Document
     components: tuple[Component, ...]
     standalone: tuple[PhysicalPad, ...]
@@ -150,6 +151,8 @@ def load_geometry(path: Path, pcb: Document, documents: dict[tuple[str, str], Do
                             pads.append(_pad(obj, place, ref, net))
                         elif obj.body.get("layerId") == COMPONENT_SHAPE and obj.kind in {"LINE", "ARC", "CARC", "POLY", "FILL"}:
                             body.extend(place.apply(p) for points in _primitive_paths(obj) for p in points)
+                        elif _is_mechanical_fill(obj):
+                            other_drills.extend(_mechanical_fill(obj, place, f"{ref} "))
                     except ValueError as exc:
                         raise bad_record(path, obj.line, f"{ref} 的封装：{exc}") from exc
                 unknown = sorted(pin for pin, mapping in nets.items() if pin not in pins and any(mapping.values()))
@@ -165,15 +168,14 @@ def load_geometry(path: Path, pcb: Document, documents: dict[tuple[str, str], Do
                     outline.extend(close_ring(ring) for ring in eda_paths(row.body.get("path"))[:1])
                 else:
                     outline.extend(_primitive_paths(row))
-            elif (row.kind == "FILL" and row.body.get("layerId") in (MULTI, DRILL_LAYER)
-                  and not row.body.get("netName")):
-                other_drills.extend(_mechanical_fill(row))
+            elif _is_mechanical_fill(row):
+                other_drills.extend(_mechanical_fill(row, _Placement()))
         except InputError:
             raise
         except ValueError as exc:
             raise bad_record(path, row.line, str(exc)) from exc
 
-    return GeometryBoard(path.stem, pcb, tuple(components), tuple(standalone), tuple(other_drills), tuple(outline))
+    return GeometryBoard(path.stem, path, pcb, tuple(components), tuple(standalone), tuple(other_drills), tuple(outline))
 
 
 def is_outline(row: Record) -> bool:
@@ -315,19 +317,24 @@ def _via(row: Record) -> Drill:
                  (Shape((center,), copper / 2),))
 
 
-def _mechanical_fill(row: Record):
+def _is_mechanical_fill(row: Record) -> bool:
+    return (row.kind == "FILL" and row.body.get("layerId") in (MULTI, DRILL_LAYER)
+            and not row.body.get("netName"))
+
+
+def _mechanical_fill(row: Record, place: _Placement, prefix=""):
     path = row.body.get("path")
     if not isinstance(path, list) or not path:
         raise ValueError("机械孔缺少 path")
     for i, raw in enumerate(path if isinstance(path[0], list) else [path], 1):
-        label = f"NPTH {row.id}/{i}"
+        label = f"{prefix}NPTH {row.id}/{i}"
         if isinstance(raw, list) and len(raw) >= 4 and raw[0] == "CIRCLE":
-            center = number(raw[1], "孔 X") * MILS, number(raw[2], "孔 Y") * MILS
+            center = place.apply((number(raw[1], "孔 X") * MILS, number(raw[2], "孔 Y") * MILS))
             r = number(raw[3], "孔半径") * MILS
             if r <= 0:
                 raise ValueError("NPTH 半径必须为正")
             yield Drill(label, "NPTH", center, Shape((center,), r), 2 * r)
         else:
             # Noncircular mechanical cuts allow edge checks but have no drill diameter.
-            ring = close_ring(eda_paths(raw)[0])[:-1]
+            ring = tuple(place.apply(p) for p in close_ring(eda_paths(raw)[0])[:-1])
             yield Drill(label, "NPTH", ring[0], Shape(ring), None)

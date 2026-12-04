@@ -1,0 +1,11 @@
+[dfm]
+ground_nets = ["GND"]   # 可用 ["GND", "AGND", "PGND", "GND_*"]，空数组关闭
+dip_smd_mm = 5.0
+dip_smd_side = "both"   # "solder" 只查与插件本体相反的焊接面
+min_pth_mm = 0.15
+min_npth_mm = 0.5
+min_via_mm = 0.15
+min_pth_ring_mm = 0.2
+min_via_ring_mm = 0.05
+min_pad_edge_mm = 0.3
+min_hole_edge_mm = 0.3

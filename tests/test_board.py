@@ -61,6 +61,16 @@ class BoardTests(unittest.TestCase):
         board = self.read(text)
         self.assertCountEqual([d.kind for d in board.drills], ["PTH", "NPTH", "VIA"])
 
+    def test_footprint_mechanical_fill_follows_instance_placement(self):
+        text = (head("FOOTPRINT", "fp")
+                + rec("FILL", 1, "locating-hole", {"layerId": 12, "path": [["CIRCLE", 100, 100, 30]]})
+                + head("PCB") + place("u", "J1", "fp", 5, 5, 90, 2))
+        drill, = self.read(text).drills
+        self.assertEqual(drill.kind, "NPTH")
+        self.assertEqual(drill.label, "J1 NPTH locating-hole/1")
+        self.assertAlmostEqual(drill.center[0], 7.54)
+        self.assertAlmostEqual(drill.center[1], 7.54)
+
 
 class GeometryTests(unittest.TestCase):
     def test_arc_and_cutout_edge_distance(self):
