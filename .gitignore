@@ -4,4 +4,12 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# Generated projects, previews, packages, and verification reports.
 out/
+
+# Local artifacts that the editor or CLI can create when opening a sample.
+/examples/**/output/
+/examples/**/cli-audit/
+/examples/**/cli-recheck-*/
+/examples/stm32mp157/MP157-Python/sch/Schematic1/Schematic1.ecfg

@@ -1,0 +1,125 @@
+{
+  "name": "MP157-Python",
+  "owner_uuid": "80c88b4da376f401",
+  "creator_uuid": "80c88b4da376f401",
+  "created_at": "2026-12-04 09:30:50",
+  "updated_at": "2026-12-04 09:30:50",
+  "modifier_uuid": "80c88b4da376f401",
+  "content": "",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "80c88b4da376f401",
+  "pcb_count": 0,
+  "format": "folder",
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  },
+  "profile": {
+    "boards": {
+      "cb6baac927770069": {
+        "uuid": "cb6baac927770069",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "0c11f70c916af337": {
+        "uuid": "0c11f70c916af337",
+        "name": "Schematic1",
+        "board": "",
+        "source": "",
+        "version": "1796376881953",
+        "updateTime": 1796376881953
+      }
+    },
+    "sheets": {
+      "238f2e683c0f577e": {
+        "uuid": "238f2e683c0f577e",
+        "title": "P01",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1,
+        "source": "",
+        "version": "1796376650888",
+        "updateTime": 1796376650888
+      },
+      "ee39a8b2ee83d0fc": {
+        "uuid": "ee39a8b2ee83d0fc",
+        "title": "P02",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.125,
+        "source": "",
+        "version": "1796376659110",
+        "updateTime": 1796376659110
+      },
+      "e398ea7e9a453b24": {
+        "uuid": "e398ea7e9a453b24",
+        "title": "P03",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.25,
+        "source": "",
+        "version": "1796376659747",
+        "updateTime": 1796376659747
+      },
+      "5ce53d5b2723f07d": {
+        "uuid": "5ce53d5b2723f07d",
+        "title": "P04",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.375,
+        "source": "",
+        "version": "1796376660375",
+        "updateTime": 1796376660375
+      },
+      "a64c75ec36076c44": {
+        "uuid": "a64c75ec36076c44",
+        "title": "P05",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.5,
+        "source": "",
+        "version": "1796376660996",
+        "updateTime": 1796376660996
+      },
+      "ef272f68a6a96f82": {
+        "uuid": "ef272f68a6a96f82",
+        "title": "P06",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.625,
+        "source": "",
+        "version": "1796376661620",
+        "updateTime": 1796376661620
+      },
+      "830051a725eb9e13": {
+        "uuid": "830051a725eb9e13",
+        "title": "P07",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.75,
+        "source": "",
+        "version": "1796376662247",
+        "updateTime": 1796376662247
+      },
+      "47dbd5db3c5ee0cb": {
+        "uuid": "47dbd5db3c5ee0cb",
+        "title": "P08",
+        "schematic_uuid": "0c11f70c916af337",
+        "zIndex": 1.875,
+        "source": "",
+        "version": "1796376662871",
+        "updateTime": 1796376662871
+      }
+    },
+    "pcbs": {},
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "80c88b4da376f401"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  }
+}

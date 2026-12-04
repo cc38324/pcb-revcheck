@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "easyeda-cli-schematic"
 sys.path.insert(0, str(SKILL / "scripts"))
-from circuit_input import extract, native_inventory
+from circuit_input import extract, native_inventory, read_json
 from layout import audit_routes, functional_groups, plan
 from native import PageSource, compact, saved_drawing, saved_inventory, stable_id, wires_input, write_seed
 from preview_svg import render
@@ -193,6 +193,22 @@ class IndependentSchematicTests(unittest.TestCase):
             self.assertIn('scale(-1 1)',groups[0].get('transform'))
             self.assertEqual(groups[0].findall('s:text',ns),[])
             self.assertTrue(any(t.text=='PIN1' and t.get('text-anchor')=='end' for t in svg.findall('.//s:text',ns)))
+
+    def test_repository_stm32_example_replans_from_its_own_files(self):
+        root=SKILL.parents[1]/'examples/stm32mp157'
+        index=root/'MP157-Python/MP157-Python.eprj3'
+        original,library=extract(index,root/'netlist.json','MP157-Python')
+        p=plan(original,library,read_json(SKILL/'assets/mp157-groups.json'))
+        self.assertEqual((p['parts'], p['connected_pins']), (289, 1262))
+        saved=pages(index)
+        self.assertEqual(len(saved),8)
+        for pg,(title,_,f) in zip(p['pages'],saved,strict=True):
+            with self.subTest(page=title):
+                self.assertEqual(pg['name'],title)
+                report=saved_drawing(pg,f)
+                self.assertTrue(report['native_wires'])
+                for key in ('wire_shapes_match','local_circuits_match','symbol_clearance_match','flags_match'):
+                    self.assertTrue(report[key],report)
 
     def test_audit_does_not_exempt_endpoint_device(self):
         data=interface_fixture(self.catalog)

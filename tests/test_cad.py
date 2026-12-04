@@ -12,7 +12,7 @@ from pcb_revcheck.eda import InputError
 from test_revcheck import ROOT, run_cli
 
 HAS_CAD = importlib.util.find_spec("ezdxf") is not None
-CAD_SAMPLE = ROOT / "examples/mechanical.dxf"
+CAD_SAMPLE = ROOT / "tests/fixtures/cad/mechanical.dxf"
 DEFAULT_LAYERS = {"OUTLINE": None, "PTH": None, "NPTH": None}
 
 

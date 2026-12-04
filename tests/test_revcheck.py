@@ -11,9 +11,10 @@ from pcb_revcheck.eda import InputError, read_pcb
 from pcb_revcheck.review import Change, compare
 
 ROOT = Path(__file__).resolve().parents[1]
-BEFORE = ROOT / "examples/before"
-AFTER = ROOT / "examples/after"
-EXPECTED = ROOT / "examples/expected.json"
+FIXTURE = ROOT / "tests/fixtures/revcheck"
+BEFORE = FIXTURE / "before"
+AFTER = FIXTURE / "after"
+EXPECTED = FIXTURE / "expected.json"
 
 
 def run_cli(*args):
@@ -53,7 +54,7 @@ class ReviewTests(unittest.TestCase):
             ((BEFORE / "demo.eprj3", AFTER / "demo.eprj3", "--expect", EXPECTED), 0),
             ((BEFORE, AFTER), 1),
             ((BEFORE, BEFORE, "--expect", EXPECTED), 1),
-            ((BEFORE, ROOT / "examples/no-such-project"), 2),
+            ((BEFORE, FIXTURE / "no-such-project"), 2),
         ):
             with self.subTest(args=args):
                 result = run_cli(*args, "--json")

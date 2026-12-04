@@ -4,9 +4,9 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from pcb_revcheck.dfm import FabRules, GroundException, check_board
+from pcb_revcheck.dfm import FabRules, GroundException, check_board, read_rules
 from pcb_fixture import MILS, head, net, outline, pad, place, rec, rect
-from test_revcheck import run_cli
+from test_revcheck import ROOT, run_cli
 
 
 def copper(name, mode, *, default=True, layer_table=None, ticket=111):
@@ -53,6 +53,9 @@ class DfmTests(unittest.TestCase):
     def read(self, text, rules=None):
         self.board.write_text(text, encoding="utf-8")
         return check_board(self.board, rules=rules)
+
+    def test_documented_default_rule_file_matches_builtin_defaults(self):
+        self.assertEqual(read_rules(ROOT / "tests/fixtures/dfm/defaults.toml"), FabRules())
 
     def test_dip_distance_errors_below_5mm_and_exactly_5_passes(self):
         bad = self.read(design(4.9))

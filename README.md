@@ -7,8 +7,8 @@
 需要 Python 3.11 或更新版本。在仓库根目录即可运行，不用安装第三方模块。
 
 ```powershell
-python -m pcb_revcheck examples/before examples/after --expect examples/expected.json
-python -m pcb_revcheck examples/before examples/after --json
+python -m pcb_revcheck tests/fixtures/revcheck/before tests/fixtures/revcheck/after --expect tests/fixtures/revcheck/expected.json
+python -m pcb_revcheck tests/fixtures/revcheck/before tests/fixtures/revcheck/after --json
 python -m unittest discover -s tests -v
 ```
 
@@ -25,11 +25,11 @@ python -m unittest discover -s tests -v
 ## 制造检查
 
 ```powershell
-python -m pcb_revcheck dfm path/to/project --rules examples/dfm.toml --json
+python -m pcb_revcheck dfm path/to/project --rules tests/fixtures/dfm/defaults.toml --json
 python -m pcb_revcheck before after --expect expected.json --dfm --json
 ```
 
-第二条只对新版应用制造规则，网表与制造结果都通过才退出 `0`。不加 `--dfm` 时保留原来的网表验收行为。制造检查同样支持 `--board PCB1`；规则文件可省略，默认值见 [dfm.toml](examples/dfm.toml)。
+第二条只对新版应用制造规则，网表与制造结果都通过才退出 `0`。不加 `--dfm` 时保留原来的网表验收行为。制造检查同样支持 `--board PCB1`；规则文件可省略，默认值见 [dfm.toml](tests/fixtures/dfm/defaults.toml)。
 
 | 检查项 | 默认行为 |
 | --- | --- |
@@ -52,7 +52,8 @@ python -m pcb_revcheck before after --expect expected.json --dfm --json
 
 ```powershell
 python -m pip install ".[cad]"
-python -m pcb_revcheck cad inspect examples/mechanical.dxf --svg mechanical-preview.svg --json
+New-Item -ItemType Directory -Force out/cad | Out-Null
+python -m pcb_revcheck cad inspect tests/fixtures/cad/mechanical.dxf --svg out/cad/mechanical-preview.svg --json
 python -m pcb_revcheck cad inspect drawing.dwg --dwg-converter "C:/tools/libredwg/dwg2dxf.exe"
 ```
 
@@ -65,8 +66,8 @@ python -m pcb_revcheck cad inspect drawing.dwg --dwg-converter "C:/tools/libredw
 ### 导入板边与安装孔
 
 ```powershell
-python -m pcb_revcheck cad import examples/mechanical.dxf path/to/project --replace-outline -o out/mechanical-check
-python -m pcb_revcheck dfm out/mechanical-check --rules examples/dfm.toml
+python -m pcb_revcheck cad import tests/fixtures/cad/mechanical.dxf path/to/project --replace-outline -o out/mechanical-check
+python -m pcb_revcheck dfm out/mechanical-check --rules tests/fixtures/dfm/defaults.toml
 ```
 
 打开输出目录中保留原名称的 `.eprj3` 索引即可查看副本。也可用 `-o out/mechanical-check.epcb2` 只生成 PCB 文件。已有板边时需要 `--replace-outline`；只导入安装孔时保留原板边。原工程和图纸不改写，输出必须是新路径且不放在输入工程里。
@@ -84,6 +85,13 @@ python -m pcb_revcheck dfm out/mechanical-check --rules examples/dfm.toml
 - 绘图方向和截图方案见 [技术选型](docs/architecture.md)，可运行验收项见 [目标验收表](docs/acceptance.md)。
 
 格式与检查参考 [EasyEDA Format Skill](https://github.com/easyeda/easyeda-format-skill)、[EasyEDA EPRJ3 Skill](https://github.com/easyeda/easyeda-eprj3-skill)、[嘉立创专业版设计规则](https://prodocs.lceda.cn/cn/pcb/design-design-rule/) 和本地 EasyEdaTool 的 `eprj3.rs`、`dfm.rs`。
+
+## 正式样例
+
+- [RK3588](examples/rockchip-factory/README.md) 包含 RK3588 和配套电源芯片的建库与规则验证。
+- [STM32MP157](examples/stm32mp157/README.md) 包含可打开的八页原理图、已核对网表和重画命令。
+
+每次运行生成的工程、预览和报告放在 `out/`。基础功能的测试数据放在 `tests/fixtures/`。
 
 ## 封装与原理图技能
 
