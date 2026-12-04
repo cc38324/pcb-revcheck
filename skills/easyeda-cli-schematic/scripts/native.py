@@ -13,9 +13,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from circuit_input import map_nets, read_json, symbol_pins
+from geometry import intersects, paths, segments
 from read_eda import api_point, attributes, documents, json_write, page_rows, pages
 
 
@@ -86,7 +88,7 @@ def write_seed(base,plan,cat):
                 cid=stable_id(uid,u["id"])
                 refs.update(u[k] for k in ("symbol","device","footprint") if u.get(k))
                 device=next((d.get("title") for k,_,d in lib[u["device"]]["rows"] if k=="META"),"")
-                s.put("COMPONENT",cid,{"partId":u["unit"],"x":x,"y":h-y,"rotation":0,
+                s.put("COMPONENT",cid,{"partId":u["unit"],"x":x,"y":h-y,"rotation":u.get("rotation",0),
                     "isMirror":False,"attrs":{"Footprints":"[]","Devices":"[]",
                     "DeviceName":compact({"uuid":u["device"],"name":device,"source":""}),
                     "FootprintName":None,"pinClass":{},"differentialPairClass":{},"Symbols":"[]"},
@@ -96,12 +98,14 @@ def write_seed(base,plan,cat):
                 if u.get("footprint"):s.attr(cid,"Footprint",u["footprint"])
                 s.attr(cid,"Unique ID",stable_id(pid,u["ref"]))
                 a,t,_,d=u["body"]
-                s.attr(cid,"Designator",u["ref"],at=(a,h-t+7),visible=True,size=8,align="LEFT_BOTTOM")
+                tag_x,tag_y=u.get("tag_at",(a,t-7))
+                val_x,val_y=u.get("value_at",(a,d+4))
+                s.attr(cid,"Designator",u["ref"],at=(tag_x,h-tag_y),visible=True,size=8,align="LEFT_BOTTOM")
                 if u["title"]!=u["ref"]:
-                    s.attr(cid,"Unit",u["title"].split(" / ",1)[-1],at=(a+len(u["ref"])*6+7,h-t+7),
+                    s.attr(cid,"Unit",u["title"].split(" / ",1)[-1],at=(tag_x+len(u["ref"])*6+7,h-tag_y),
                            visible=True,size=7,align="LEFT_BOTTOM")
                 if u.get("caption"):
-                    s.attr(cid,"Name",u["caption"],at=(a,h-d-4),visible=True,size=7,align="LEFT_TOP")
+                    s.attr(cid,"Name",u["caption"],at=(val_x,h-val_y),visible=True,size=7,align="LEFT_TOP")
                 for pin in u["pins"]:
                     if pin["nc"]:
                         px,py=pin["at"]
@@ -212,6 +216,14 @@ for(const w of a.wires){
 return out;
 """
 
+DRAW_FLAGS="""
+for(const f of a.flags){
+  const c=await eda.sch_PrimitiveComponent.createNetFlag(f.kind,f.net,f.x,f.y,0,false);
+  if(!c || c.getState_Net()!==f.net)throw Error('net flag not drawn: '+f.net);
+}
+return a.flags.length;
+"""
+
 ANNOTATE="""
 for(const b of a.boxes){
   const r=await eda.sch_PrimitiveRectangle.create(...b,0,0,'#72889f','none',1);
@@ -230,7 +242,7 @@ NETLIST="""
 const f=await eda.sch_ManufactureData.getNetlistFile('python-layout','JLCEDA');
 if(!f)throw Error('native netlist export failed');
 const n=JSON.parse(await f.text());
-const p=Object.values(n.components||{});
+const p=Object.values(n.components||{}).filter(c=>c.props.Designator);
 return {parts:p.map(c=>c.props.Designator),pins:p.flatMap(c=>Object.entries(c.pinInfoMap||{}).
         filter(([k,v])=>v.net).map(([k,v])=>[c.props.Designator,k,v.net]))};
 """
@@ -266,7 +278,10 @@ return found.size;
 
 def wires_input(p):
     h=p["height"]
-    return [{"net":w["net"],"line":[z for x,y in w["points"] for z in (x,h-y)]} for w in p["wires"]]
+    def line(w):
+        chains=[[z for x,y in b for z in (x,h-y)] for b in paths(w)]
+        return chains if len(chains)>1 else chains[0]
+    return [{"net":w["net"],"line":line(w)} for w in p["wires"]]
 
 
 def saved_inventory(docs):
@@ -281,9 +296,10 @@ def saved_inventory(docs):
                 continue
             a=aa[cid]
             def val(name): return a.get(name,{}).get("value")
+            if val("Global Net Name"):continue
             ref,unit,sym=val("Designator"),body.get("partId"),val("Symbol")
             x,y=api_point(body)
-            placements[title,ref,unit,sym,val("Device"),val("Footprint"),x,y]+=1
+            placements[title,ref,unit,sym,val("Device"),val("Footprint"),x,y,body.get("rotation") or 0]+=1
             if sym not in lib:
                 raise ValueError(f"{title}: {ref} has no embedded symbol {sym}")
             for pin,(pid,_) in symbol_pins(lib[sym][1],unit).items():
@@ -291,6 +307,113 @@ def saved_inventory(docs):
                 if marker.get("value") in (True,"yes","true","1"):
                     nc[ref,pin]+=1
     return placements,nc
+
+
+def saved_drawing(pg,path):
+    """Check native wire geometry independently of netlists that can pass via labels."""
+    rows=page_rows(documents(path))
+    aa=attributes(rows)
+    h=pg['height']
+    expected_flags=Counter((w['net'],w['flag']['at'][0],h-w['flag']['at'][1])
+                           for w in pg['wires'] if 'flag' in w)
+    actual_flags=Counter((aa[i]['Global Net Name']['value'],*api_point(b)) for k,i,b in rows
+                         if k=='COMPONENT' and aa[i].get('Global Net Name'))
+    actual={}
+    native_groups={}
+    for k,_,b in rows:
+        if k!='LINE' or not b.get('lineGroup'):continue
+        wid=b['lineGroup']
+        net=aa[wid].get('NET',{}).get('value')
+        if net:
+            a=api_point(b,'startX','startY'); z=api_point(b,'endX','endY')
+            segment=tuple(sorted((a,z)))
+            actual.setdefault(net,set()).add(segment)
+            native_groups.setdefault(net,{}).setdefault(wid,set()).add(segment)
+    named=sum(k=='ATTR' and b.get('key')=='NET' and b.get('valueVisible') is True for k,_,b in rows)
+    def intervals(lines):
+        dims={}
+        for a,b in lines:
+            if a[0]==b[0]: key=(0,a[0]); pair=sorted([a[1],b[1]])
+            elif a[1]==b[1]: key=(1,a[1]); pair=sorted([a[0],b[0]])
+            else: raise ValueError(f"{path.name}: native wire is not orthogonal")
+            dims.setdefault(key,[]).append(pair)
+        for key,value in dims.items():
+            merged=[]
+            for lo,hi in sorted(value):
+                if merged and lo<=merged[-1][1]: merged[-1][1]=max(hi,merged[-1][1])
+                else: merged.append([lo,hi])
+            dims[key]=merged
+        return dims
+    wanted={}
+    for w in pg['wires']:
+        wanted.setdefault(w['net'],[]).extend(((a[0],h-a[1]),(b[0],h-b[1])) for a,b in segments(w))
+    different=[net for net in sorted(wanted.keys()|actual.keys())
+               if intervals(wanted.get(net,[])) != intervals(actual.get(net,[]))]
+    def islands(lines):
+        neighbors={}
+        for a,b in lines:
+            neighbors.setdefault(a,set()).add(b)
+            neighbors.setdefault(b,set()).add(a)
+        unvisited=set(neighbors)
+        while unvisited:
+            found=set(); stack=[unvisited.pop()]
+            while stack:
+                q=stack.pop()
+                if q in found:continue
+                found.add(q)
+                stack.extend(neighbors[q]-found)
+            unvisited.difference_update(found)
+            yield [(a,b) for a,b in lines if a in found]
+    components={net:[component for lines in groups.values() for component in islands(lines)]
+                for net,groups in native_groups.items()}
+    terminals={(u['ref'],s['pin']):(s['at'][0],h-s['at'][1]) for block in pg['blocks']
+               for u in block['units'] for s in u['pins']}
+    disconnected=[]
+    for w in pg['wires']:
+        if len(w['pin_ids'])<2 and 'flag' not in w:continue
+        sites=[terminals[tuple(pin)] for pin in w['pin_ids']]
+        if 'flag' in w:
+            x,y=w['flag']['at']; sites.append((x,h-y))
+        if not any(all(any(intersects(a,b,p,p) for a,b in island) for p in sites)
+                   for island in components.get(w['net'],[])):
+            disconnected.append({'net':w['net'],'pins':w['pin_ids']})
+    return {'wire_shapes_match':not different,'wire_shape_differences':different,
+            'local_circuits_match':not disconnected,'local_circuit_differences':disconnected,
+            'flags_match':expected_flags==actual_flags,'power_flags':sum(actual_flags.values()),
+            'visible_net_labels':named,'native_wires':sum(k=='WIRE' for k,_,_ in rows)}
+
+
+def verify_project(plan,data,index,bridge,report):
+    docs=pages(index)
+    report['pages']=[]
+    for pg,(title,_,file) in zip(plan['pages'],docs,strict=True):
+        if title!=pg['name']:raise ValueError(f'wrong saved page: {title}, expected {pg["name"]}')
+        report['pages'].append({'page':title,'direct_block_wires':pg['local_wires'],**saved_drawing(pg,file)})
+    with bridge.session(index):
+        ctx=bridge.open_page(docs[0][1],len(docs))
+        report['editor']=ctx['version']
+        actual=bridge.on(ctx,docs[0][1],NETLIST)
+    json_write(bridge.where/'native-netlist.json',actual)
+    expected={(r['ref'],p):n for r in data['parts'] for p,n in r['nets'].items()}
+    pin=map_nets(actual)
+    d=[[r,p,expected.get((r,p)),pin.get((r,p))] for r,p in sorted(expected.keys()|pin.keys())
+       if expected.get((r,p))!=pin.get((r,p))]
+    actual_locations,actual_nc=saved_inventory(docs)
+    planned_locations=Counter((p['name'],u['ref'],u['unit'],u['symbol'],u['device'],u.get('footprint'),
+                               u['at'][0],p['height']-u['at'][1],u.get('rotation',0)) for p in plan['pages']
+                              for b in p['blocks'] for u in b['units'])
+    planned_nc=Counter((p['ref'],i) for p in data['parts'] for i in p['nc'])
+    report.update({
+        'expected_nc':sum(planned_nc.values()),'actual_nc':sum(actual_nc.values()),
+        'missing_nc':sorted((planned_nc-actual_nc).elements()),'extra_nc':sorted((actual_nc-planned_nc).elements()),
+        'placement_match':actual_locations==planned_locations,'symbols_readback':sum(actual_locations.values()),
+        'same_parts':sorted(r['ref'] for r in data['parts'])==sorted(actual['parts']),
+        'connected_pins_readback':len(pin),'exact_pin_net_match':not d,'differences':d,
+        'native_drawing_match':all(p['wire_shapes_match'] and p['flags_match'] and p['local_circuits_match']
+                                   for p in report['pages']), 'project':index.name})
+    report['ok']=(report['same_parts'] and not d and actual_nc==planned_nc
+                  and report['placement_match'] and report['native_drawing_match'])
+    print(f'原生读回 {len(pin)} 个接网引脚，差异 {len(d)} 处',flush=True)
 
 
 def draw_layout(plan,data,catalog,base,cli):
@@ -326,6 +449,10 @@ def draw_layout(plan,data,catalog,base,cli):
                                         rotation=w["rotation"],size=w["size"]))
                 for i in range(0,len(display),44):
                     bridge.on(ctx,uuid,STYLE,{"styles":display[i:i+44]})
+                flags=[{'kind':w['flag']['kind'],'net':w['net'],'x':w['flag']['at'][0],'y':h-w['flag']['at'][1]}
+                       for w in pg['wires'] if 'flag' in w]
+                for i in range(0,len(flags),44):
+                    bridge.on(ctx,uuid,DRAW_FLAGS,{"flags":flags[i:i+44]})
                 rbox=[[8,h-8,pg["width"]-16,h-16]]
                 headings=[]
                 for b in pg["blocks"]:
@@ -337,35 +464,8 @@ def draw_layout(plan,data,catalog,base,cli):
                 headings.append({"x":pg["width"]-319,"y":49,"text":f"{title} / {len(docs)}    {plan['paper']}","size":9})
                 bridge.on(ctx,uuid,ANNOTATE,{"boxes":rbox,"titles":headings})
             if not file.is_file():raise RuntimeError(f"page was not persisted: {file}")
-            report={"page":title,"native_wires":len(ids),"direct_block_wires":pg["local_wires"]}
-            out["pages"].append(report)
             print(f"{title} 保存，{len(ids)} 组导线",flush=True)
-        with bridge.session(index):
-            ctx=bridge.open_page(docs[0][1],len(docs))
-            actual=bridge.on(ctx,docs[0][1],NETLIST)
-        json_write(tmp/"native-netlist.json",actual)
-        expected={(r["ref"],p):n for r in data["parts"] for p,n in r["nets"].items()}
-        pin=map_nets(actual)
-        d=[[r,p,expected.get((r,p)),pin.get((r,p))] for r,p in sorted(expected.keys()|pin.keys())
-           if expected.get((r,p))!=pin.get((r,p))]
-        actual_locations,actual_nc=saved_inventory(docs)
-        planned_locations=Counter((p["name"],u["ref"],u["unit"],u["symbol"],u["device"],u.get("footprint"),
-                                   u["at"][0],p["height"]-u["at"][1]) for p in plan["pages"]
-                                  for b in p["blocks"] for u in b["units"])
-        planned_nc=Counter((p["ref"],i) for p in data["parts"] for i in p["nc"])
-        out["expected_nc"]=sum(planned_nc.values())
-        out["actual_nc"]=sum(actual_nc.values())
-        out["missing_nc"]=sorted((planned_nc-actual_nc).elements())
-        out["extra_nc"]=sorted((actual_nc-planned_nc).elements())
-        out["placement_match"]=actual_locations==planned_locations
-        out["symbols_readback"]=sum(actual_locations.values())
-        out["same_parts"]=sorted(r["ref"] for r in data["parts"])==sorted(actual["parts"])
-        out["connected_pins_readback"]=len(pin)
-        out["exact_pin_net_match"]=not d
-        out["differences"]=d
-        out["ok"]=out["same_parts"] and not d and actual_nc==planned_nc and out["placement_match"]
-        out["project"]=index.name
-        print(f"原生读回 {len(pin)} 个接网引脚，差异 {len(d)} 处",flush=True)
+        verify_project(plan,data,index,bridge,out)
     except Exception as e:
         out["ok"]=False
         out["error"]=str(e)
@@ -379,15 +479,30 @@ def main():
     p=argparse.ArgumentParser(description="建立独立的项目骨架，用嘉立创 CLI 画线和保存，重开逐脚验收")
     p.add_argument("plan",type=Path)
     p.add_argument("--circuit",type=Path,required=True)
-    p.add_argument("--catalog",type=Path,required=True)
+    p.add_argument("--catalog",type=Path)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--cli",default="lceda-pro")
+    p.add_argument("--verify-only",action="store_true",help="重开已有的 --out 工程验收，不重新画图")
     a=p.parse_args()
+    if not a.verify_only and a.catalog is None:p.error("画图需要 --catalog")
     exe=shutil.which(a.cli)
     if not exe:p.error("找不到 lceda-pro")
     try:
-        sys.exit(0 if draw_layout(read_json(a.plan),read_json(a.circuit),read_json(a.catalog),
-                                  a.out.resolve(),exe) else 1)
+        plan,data,base=read_json(a.plan),read_json(a.circuit),a.out.resolve()
+        if a.verify_only:
+            if not PROJECT_NAME.fullmatch(plan['project']) or base.name!=plan['project']:
+                raise ValueError('待验收目录名须和计划中的项目名一致')
+            index=base/(plan['project']+'.eprj3')
+            if not index.is_file():raise ValueError(f"找不到待验收的工程 {index}")
+            log=Path(tempfile.mkdtemp(prefix='cli-recheck-',dir=base))
+            out={'ok':False,'parts':plan['parts'],'pins':plan['connected_pins']}
+            try:
+                verify_project(plan,data,index,Bridge(exe,log),out)
+            finally:
+                json_write(log/'verification.json',out)
+                print(f"验收报告 {log/'verification.json'}")
+            sys.exit(0 if out['ok'] else 1)
+        sys.exit(0 if draw_layout(plan,data,read_json(a.catalog),base,exe) else 1)
     except (RuntimeError,ValueError,OSError) as e:
         print(str(e),file=sys.stderr)
         sys.exit(2)

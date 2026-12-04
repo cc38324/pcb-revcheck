@@ -11,7 +11,7 @@ SKILL = Path(__file__).resolve().parents[1] / "skills" / "easyeda-cli-schematic"
 sys.path.insert(0, str(SKILL / "scripts"))
 from circuit_input import extract, native_inventory
 from layout import audit_routes, functional_groups, plan
-from native import compact, saved_inventory, write_seed
+from native import PageSource, compact, saved_drawing, saved_inventory, wires_input, write_seed
 from preview_svg import render
 from read_eda import pages
 
@@ -108,6 +108,64 @@ class IndependentSchematicTests(unittest.TestCase):
         ]}
         with self.assertRaisesRegex(ValueError, "paths collide"):
             audit_routes(page)
+
+    def test_assembler_builds_chip_circuit_before_paginating(self):
+        chip = '27bfa9192b05431a'
+        syms = self.catalog['documents']
+        syms[chip] = {'type':'SYMBOL','rows':[
+            ['DOCHEAD','',{'docType':'SYMBOL','uuid':chip}],
+            ['PART','TEST.1',{'BBOX':[-40,-22,40,22]}],
+            *[['PIN',f'p{i}',{'x':x,'y':y,'rotation':rot,'partId':UNIT,'yAxisDirection':'up'}]
+              for i,x,y,rot in [(1,-40,0,0),(2,40,0,180),(3,-40,-10,0),(4,40,-10,180)]],
+            *[['ATTR',f'a{i}',{'parentId':f'p{i}','key':'Pin Number','value':str(i)}] for i in range(1,5)]]}
+        u=part('U1',{'1':'SW','2':'VDD_CORE','3':'GND','4':'INPUT'})
+        u['units'][0]['symbol']=chip
+        supplies=[part('C1',{'1':'GND','2':'VDD_CORE'}),part('C2',{'1':'VDD_CORE','2':'GND'})]
+        inp=circuit(u,part('L1',{'1':'SW','2':'VDD_CORE'}),*supplies)
+        rules={'groups':[{'id':'power','title':'Buck','anchors':['U1'],'members':['C1','C2']}]}
+        p=plan(inp,self.catalog,rules)
+        self.assertEqual(p,plan({**inp,'parts':list(reversed(inp['parts']))},self.catalog,rules))
+        page,=p['pages']
+        units={u['ref']:u for u in page['blocks'][0]['units']}
+        self.assertEqual(units['L1']['rotation'],180)
+        self.assertLess(units['L1']['at'][0],units['U1']['at'][0])
+        self.assertNotEqual(units['C1']['rotation'],units['C2']['rotation'])
+        rail=next(w for w in page['wires'] if len(w['pin_ids'])==3)
+        self.assertEqual(rail['net'],'VDD_CORE')
+        self.assertEqual(set(map(tuple,rail['pin_ids'])),{('U1','2'),('C1','2'),('C2','1')})
+        self.assertIn('branches',rail)
+        ground=next(w for w in page['wires'] if w.get('flag',{}).get('kind')=='Ground')
+        self.assertEqual(set(map(tuple,ground['pin_ids'])),{('C1','1'),('C2','2')})
+        self.assertGreater(p['local_wires'],2)
+        generated=wires_input(page)
+        self.assertTrue(any(isinstance(w['line'][0],list) for w in generated))
+
+    def test_collision_audit_rejects_disconnected_branch(self):
+        pg={'name':'Fail','blocks':[],'wires':[{'net':'SIGNAL','points':[(0,0),(8,0)],
+            'branches':[[(4,0),(4,10)]],'pin_ids':[]}]}
+        with self.assertRaisesRegex(ValueError,'missing junction'):
+            audit_routes(pg)
+        pg['wires'][0]['points'].insert(1,(4,0))
+        audit_routes(pg)
+
+    def test_saved_native_geometry_checks_same_name_does_not_hide_break(self):
+        pg={'name':'P01','height':100,'blocks':[{'units':[{'ref':'A','pins':[{'pin':'1','at':[3,10]}]},
+                                                      {'ref':'B','pins':[{'pin':'1','at':[30,10]}]}]}],
+            'wires':[{'net':'WIRE','pin_ids':[['A','1'],['B','1']],'points':[[3,10],[30,10]]}]}
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'P01.esch2'
+            def make_split(b):
+                s=PageSource('page','P01','schematic',1)
+                s.attr('a','NET','WIRE')
+                if b!='a': s.attr(b,'NET','WIRE')
+                for i,wire,x,y in [('seg1','a',3,15),('seg2',b,15,30)]:
+                    s.put('LINE',i,{'lineGroup':wire,'startX':x,'endX':y,'startY':90,'endY':90,'yAxisDirection':'up'})
+                f.write_text(''.join(s.text),encoding='utf-8')
+                return saved_drawing(pg,f)
+            split=make_split('b')
+            self.assertTrue(split['wire_shapes_match'])
+            self.assertFalse(split['local_circuits_match'])
+            self.assertTrue(make_split('a')['local_circuits_match'])
 
     def test_native_source_extraction_discards_original_placement(self):
         p = plan(self.data, self.catalog, self.rules)

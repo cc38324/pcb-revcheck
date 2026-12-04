@@ -3,56 +3,20 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from dataclasses import dataclass
 from fnmatch import fnmatchcase
 import math
 from pathlib import Path
 import re
 
 from circuit_input import read_json, symbol_pins
+from cells import assemble
+from geometry import Rect, bounds, intersects, move_unit, move_wire, paths, plus, round_up, segments, turn
 from read_eda import api_point, json_write
 
 
 PAPER = {"A4": (1170,825), "A3": (1655,1170)}
 OUT = {0:(-1,0), 90:(0,1), 180:(1,0), 270:(0,-1)}
-POWER = re.compile(r"^(GND|AGND|DGND|PGND|VCC|VSS|3V3|5V|1V8|VDD.*|.*_GND|.*_VIN)$", re.I)
-
-
-@dataclass(frozen=True)
-class Rect:
-    x: float
-    y: float
-    r: float
-    d: float
-
-    @property
-    def w(self): return self.r-self.x
-
-    @property
-    def h(self): return self.d-self.y
-
-    def pad(self,pad):
-        return Rect(self.x-pad,self.y-pad,self.r+pad,self.d+pad)
-
-    def at(self,point):
-        x,y=point
-        return Rect(self.x+x,self.y+y,self.r+x,self.d+y)
-
-    def arr(self): return [self.x,self.y,self.r,self.d]
-
-    def overlaps(self,r):
-        return self.x<r.r and r.x<self.r and self.y<r.d and r.y<self.d
-
-    def contains(self,p):
-        return self.x<=p[0]<=self.r and self.y<=p[1]<=self.d
-
-
-def bounds(points):
-    return Rect(min(x for x,_ in points),min(y for _,y in points),
-                max(x for x,_ in points),max(y for _,y in points))
-
-
-def plus(a,b): return a[0]+b[0],a[1]+b[1]
+POWER = re.compile(r"^(GND|AGND|DGND|PGND|VCC.*|VSS.*|\+?\d+V\d*|VDD.*|VDDA.*|VTT_.*|VREF_.*|.*_GND|.*_VIN)$", re.I)
 
 
 def down(body,x="x",y="y"):
@@ -115,7 +79,7 @@ def functional_groups(parts,spec):
         for net in set(p["nets"].values()):
             net_refs[net].add(p["ref"])
     for g in spec:
-        checked_keys(g,("id","title","anchors","net_patterns"),"functional group")
+        checked_keys(g,("id","title","anchors","members","net_patterns","new_page"),"functional group")
         key=g["id"]
         anchors=g.get("anchors",[])
         domain=g.get("net_patterns",[])
@@ -123,7 +87,7 @@ def functional_groups(parts,spec):
             raise ValueError(f"invalid group {key!r}")
         names[key]=g["title"]
         patterns[key]=domain
-        for ref in anchors:
+        for ref in [*anchors,*g.get("members",[])]:
             if ref in owner or ref not in refs:
                 raise ValueError(f"unknown or repeated anchor {ref}")
             owner[ref]=key
@@ -157,26 +121,22 @@ def functional_groups(parts,spec):
     return names,owner
 
 
-def round_up(x,grid):
-    return math.ceil(x/grid)*grid
-
-
-def describe(part,unit,docs,opt):
+def describe(part,unit,docs,opt,rotation=0):
     rows=docs[unit["symbol"]]["rows"]
     pp=symbol_pins(rows,unit["unit"])
     dims=next(b.get("BBOX") for k,i,b in rows if k=="PART" and i==unit["unit"])
     hull=[]
     if dims and len(dims)==4:
-        hull.extend([(dims[0],-dims[1]),(dims[2],-dims[3])])
+        hull.extend([turn((dims[0],-dims[1]),rotation),turn((dims[2],-dims[3]),rotation)])
     pins=[]
     safe_title=part["ref"]+(" / "+unit["unit"].rsplit(".",1)[-1] if len(part["units"])>1 else "")
     caption=(part["value"] or part["mpn"])[:42]
     for no,(pid,b) in sorted(pp.items()):
-        x,y=down(b)
+        x,y=turn(down(b),rotation)
         o=OUT.get(int(b.get("rotation") or 0)%360)
         if o is None: raise ValueError(f"{part['ref']}.{no}: non-orthogonal symbol pin")
         hull.append((x,y))
-        pins.append({"pin":no,"id":pid,"at":(x,y),"dir":o,"net":part["nets"].get(no),
+        pins.append({"pin":no,"id":pid,"at":(x,y),"dir":turn(o,rotation),"net":part["nets"].get(no),
                      "nc":no in part["nc"]})
     body=bounds(hull or [(-12,-7),(12,7)]).pad(2)
     # For fine-pitch pins fit labels in the actual gap rather than hiding touches.
@@ -197,15 +157,17 @@ def describe(part,unit,docs,opt):
             p["size"]=size2
             frame.append(end)
         if p["nc"]:frame.append(plus(p["at"],(o[0]*4,o[1]*4)))
-    frame.extend([(body.x,body.y-15),(body.x+max(len(safe_title),len(caption))*5,body.d+13)])
+    tx=body.r+5 if rotation%180 else body.x
+    ym=(body.y+body.d)/2
+    t0=(tx,ym-6) if rotation%180 else (tx,body.y-7)
+    t1=(tx,ym+5) if rotation%180 else (tx,body.d+4)
+    ink=bounds([(body.x,body.y),(body.r,body.d),(tx,t0[1]-8),
+                (tx+max(len(safe_title),len(caption))*5,t1[1]+9)])
+    frame.extend([(ink.x,ink.y),(ink.r,ink.d)])
     area=bounds(frame).pad(opt["clearance"])
-    return {**unit,"ref":part["ref"],"caption":caption,"title":safe_title,"pins":pins,"body":body.arr(),
-            "reserved":area.arr(),"width":round_up(area.w,opt["grid"]),"height":round_up(area.h,opt["grid"])}
-
-
-def intersects(a,b,c,d,pad=0.):
-    return (min(a[0],b[0])-pad<=max(c[0],d[0]) and min(c[0],d[0])-pad<=max(a[0],b[0])
-            and min(a[1],b[1])-pad<=max(c[1],d[1]) and min(c[1],d[1])-pad<=max(a[1],b[1]))
+    return {**unit,"ref":part["ref"],"id":part["ref"]+"/"+unit["unit"],"rotation":rotation,
+            "caption":caption,"title":safe_title,"pins":pins,"body":body.arr(),"tag_at":t0,"value_at":t1,
+            "ink":ink.arr(),"reserved":area.arr()}
 
 
 def pair_paths(a,b,step):
@@ -233,23 +195,19 @@ def tidy(points):
 
 
 def stitch(page,counts,opt):
-    # Directly connect short private two-terminal nets where a clear path exists.
+    # Opportunistic clean joins only after real local circuits are already placed.
     by=defaultdict(list)
     routes=[]
     bodies=[]
     for block in page["blocks"]:
-        for a in block["units"]:
-            rect=Rect(*a["reserved"])
-            bodies.append((a["id"],rect))
-            for p in a["pins"]:
-                if p.get("net"):
-                    wire={"net":p["net"],"pin_ids":[[a["ref"],p["pin"]]],"points":[p["at"],p["end"]],
-                          "label":p["text"],"size":p["size"],"rotation":90 if p["dir"][1] else 0}
-                    body=(a["id"],block["group"],wire)
-                    by[p["net"]].append(body)
-                    routes.append(body)
+        for ids,rect,wires,mode in block.pop("_cells"):
+            bodies.append((ids,Rect(*rect)))
+            for wire in wires:
+                entry=(ids,block["group"],wire)
+                if mode=="single" and len(wire["pin_ids"])==1 and not wire.get("flag") and len(wire["points"])==2:
+                    by[wire["net"]].append(entry)
+                routes.append(entry)
     used=set()
-    count=0
     for net, ns in sorted(by.items()):
         if counts[net]!=2 or len(ns)!=2 or POWER.fullmatch(net) or ns[0][1]!=ns[1][1]:
             continue
@@ -261,7 +219,7 @@ def stitch(page,counts,opt):
         if sum(abs(p[i]-q[i]) for i in (0,1))>opt["local_limit"]:
             continue
         hull=next(Rect(*bl["frame"]).pad(-2) for bl in page["blocks"] if bl["group"]==ns[0][1]
-                  and any(t["id"]==a for t in bl["units"]))
+                  and any(t["id"] in a for t in bl["units"]))
         if not hull.contains(q):
             continue
         def clear(r):
@@ -275,7 +233,7 @@ def stitch(page,counts,opt):
                 for i,_,w in routes:
                     if w is wa or w is wb or id(w) in used:
                         continue
-                    if any(intersects(x,y,c,d,1) for c,d in zip(w["points"],w["points"][1:])):
+                    if any(intersects(x,y,c,d,1) for c,d in segments(w)):
                         return False
             return True
         for guide in pair_paths(p,q,opt["grid"]):
@@ -293,10 +251,11 @@ def stitch(page,counts,opt):
                     "size":wa["size"],"rotation":0}
             routes.append((a,ns[0][1],joined))
             used.update((id(wa),id(wb)))
-            count+=1
             break
     page["wires"]=[w for _,_,w in routes if id(w) not in used]
-    page["local_wires"]=count
+    page["local_wires"]=sum(len(w["pin_ids"])>1 for w in page["wires"])
+    page["visible_labels"]=sum(w["label"] is not None for w in page["wires"])
+    page["power_flags"]=sum("flag" in w for w in page["wires"])
 
 
 def plan(data,catalog,rules):
@@ -313,12 +272,26 @@ def plan(data,catalog,rules):
     usable=w-2*m-24
     spacing=opt["gap"]+opt["grid"]
     orders,owner=functional_groups(data["parts"],opt.get("groups",[]))
+    group_opts={g["id"]:g for g in opt.get("groups",[])}
     grouped=defaultdict(list)
+    global_pins=defaultdict(list)
+    part_map={p["ref"]:p for p in data["parts"]}
     ds=catalog["documents"]
+    variants={}
+    def measure(unit,rot):
+        key=unit["id"],rot
+        if key not in variants:
+            part=part_map[unit["ref"]]
+            raw=next(q for q in part["units"] if q["unit"]==unit["unit"])
+            variants[key]=describe(part,raw,ds,opt,rot)
+        return variants[key]
     for comp in data["parts"]:
         for unit in comp["units"]:
             d=describe(comp,unit,ds,opt)
             grouped[owner[comp["ref"]]].append(d)
+            variants[d["id"],0]=d
+            for pin in d["pins"]:
+                if pin["net"]: global_pins[pin["net"]].append((d["id"],pin["pin"]))
     grouped = {k:v for k,v in grouped.items() if v}
     networks=Counter(n for c in data["parts"] for n in c["nets"].values())
     pages=[]
@@ -330,22 +303,29 @@ def plan(data,catalog,rules):
     y=m
     for key,title in orders.items():
         if key not in grouped:continue
+        if page["blocks"] and group_opts.get(key,{}).get("new_page"):
+            page=new()
+            y=m
         rows=[]
-        for d in sorted(grouped[key],key=lambda a:(-a["height"],-a["width"],a["ref"],a["unit"])):
-            if d["width"]>usable or d["height"]>h-2*m-115:
-                raise ValueError(f"{d['ref']} / {d['unit']} will not fit {opt['paper']}")
+        max_h=h-m-159
+        pieces=assemble(grouped[key],global_pins,measure,(usable,max_h))
+        pieces=[(c.box,c) for c in pieces]
+        for box,c in sorted(pieces,key=lambda a:(-a[0].h,-a[0].w,a[1].units[0]["id"])):
+            ww,hh=round_up(box.w,opt["grid"]),round_up(box.h,opt["grid"])
+            if ww>usable or hh>max_h:
+                raise ValueError(f"{c.units[0]['id']} circuit does not fit {opt['paper']}")
             for row in rows:
-                if row[1]+spacing+d["width"] <= usable:
-                    row[0].append(d)
-                    row[1]+=spacing+d["width"]
+                if row[1]+spacing+ww <= usable:
+                    row[0].append((box,c,ww))
+                    row[1]+=spacing+ww
                     break
-            else: rows.append([[d],d["width"],d["height"]])
+            else: rows.append([[(box,c,ww)],ww,hh])
         pos=0
         while pos<len(rows):
             if y+42+rows[pos][2]>h-109:
                 page=new()
                 y=m
-            block={"group":key,"title":title+("（续）" if pos else ""),"units":[]}
+            block={"group":key,"title":title+("（续）" if pos else ""),"units":[],"_cells":[],"circuits":[]}
             start=y
             y+=30
             used_w=0
@@ -353,19 +333,14 @@ def plan(data,catalog,rules):
                 row,width,height=rows[pos]
                 if y+height+12>h-109:break
                 x=m+12
-                for unit in row:
-                    lr=Rect(*unit["reserved"])
-                    p=(round_up(x-lr.x,opt["grid"]),round_up(y-lr.y,opt["grid"]))
-                    unit["at"]=list(p)
-                    for k in ("body","reserved"):unit[k]=Rect(*unit[k]).at(p).arr()
-                    unit["id"]=unit["ref"]+"/"+unit["unit"]
-                    for pin in unit["pins"]:
-                        pin["at"]=plus(pin["at"],p)
-                        if pin["net"]:
-                            pin["end"]=plus(pin["end"],p)
-                            pin["text"]=plus(pin["text"],p)
-                    block["units"].append(unit)
-                    x+=unit["width"]+spacing
+                for box,c,ww in row:
+                    p=(round_up(x-box.x,opt["grid"]),round_up(y-box.y,opt["grid"]))
+                    block["units"].extend(move_unit(u,p) for u in c.units)
+                    ids=tuple(u["id"] for u in c.units)
+                    block["_cells"].append((ids,box.at(p).arr(),[move_wire(w,p) for w in c.wires],c.mode))
+                    if c.mode!="single":
+                        block["circuits"].append({"type":c.mode,"instances":ids})
+                    x+=ww+spacing
                 used_w=max(used_w,x-spacing)
                 y+=height+spacing
                 pos+=1
@@ -376,15 +351,17 @@ def plan(data,catalog,rules):
     all_pins={}
     for page in pages:
         stitch(page,networks,opt)
-        cells=[Rect(*u["reserved"]) for b in page["blocks"] for u in b["units"]]
-        if any(a.overlaps(b) for i,a in enumerate(cells) for b in cells[i+1:]):
-            raise ValueError(f"{page['name']}: overlapping symbol reservations")
+        cells=[(u["id"],Rect(*u["ink"])) for b in page["blocks"] for u in b["units"]]
+        for i,(left,a) in enumerate(cells):
+            for right,b in cells[i+1:]:
+                if a.overlaps(b):
+                    raise ValueError(f"{page['name']}: overlapping symbol reservations: {left}, {right}")
         for block in page["blocks"]:
             enclosure=Rect(*block["frame"])
             if enclosure.r>w-m+1 or enclosure.d>h-80:
                 raise ValueError(f"{page['name']}: outside the drawing area")
             for u in block["units"]:
-                box=Rect(*u["reserved"])
+                box=Rect(*u["ink"])
                 if not enclosure.contains((box.x,box.y)) or not enclosure.contains((box.r,box.d)):
                     raise ValueError(f"{u['ref']} outside its functional frame")
         audit_routes(page)
@@ -399,25 +376,43 @@ def plan(data,catalog,rules):
         raise ValueError("planned pin assignments do not match electrical input")
     return {"schema":1,"project":data["project"],"paper":opt["paper"],"pages":pages,
             "parts":len(data["parts"]),"connected_pins":len(expected),
-            "local_wires":sum(p["local_wires"] for p in pages)}
+            "local_wires":sum(p["local_wires"] for p in pages),
+            "visible_labels":sum(p["visible_labels"] for p in pages),
+            "power_flags":sum(p["power_flags"] for p in pages)}
 
 
 def audit_routes(page):
-    pin_sites={(u["ref"],p["pin"]):p["at"] for b in page["blocks"]
-               for u in b["units"] for p in u["pins"] if p["net"]}
-    segments=[]
+    terminals=[((u["ref"],p["pin"]),p["at"],p["net"]) for b in page["blocks"]
+               for u in b["units"] for p in u["pins"]]
+    pin_sites={k:tuple(at) for k,at,net in terminals if net}
+    occupied=[]
     for wire in page["wires"]:
-        path=wire["points"]
+        ends={tuple(p) for path in paths(wire) for p in path}
+        graph=defaultdict(set)
         for key in wire["pin_ids"]:
-            if pin_sites[tuple(key)] not in (path[0],path[-1]):
+            if pin_sites[tuple(key)] not in ends:
                 raise ValueError(f"{page['name']}: wire endpoint does not reach {'.'.join(key)}")
-        for a,b in zip(path,path[1:]):
+        if wire.get("flag") and tuple(wire["flag"]["at"]) not in ends:
+            raise ValueError(f"{page['name']}: floating power flag")
+        for a,b in segments(wire):
             if a==b or (a[0]!=b[0] and a[1]!=b[1]):
                 raise ValueError(f"{page['name']}: invalid orthogonal segment {a}, {b}")
-            for name,c,d in segments:
+            graph[tuple(a)].add(tuple(b)); graph[tuple(b)].add(tuple(a))
+            for name,c,d in occupied:
                 if name!=wire["net"] and intersects(a,b,c,d):
                     raise ValueError(f"{page['name']}: paths collide ({name}, {wire['net']}) at {a}, {b}")
-            segments.append((wire["net"],a,b))
+            for k,pt,net in terminals:
+                if net!=wire['net'] and intersects(a,b,pt,pt):
+                    raise ValueError(f"{page['name']}: {wire['net']} touches a different terminal {'.'.join(k)}")
+            occupied.append((wire["net"],a,b))
+        visited=set(); todo=[tuple(wire['points'][0])]
+        while todo:
+            p=todo.pop()
+            if p in visited:continue
+            visited.add(p)
+            todo.extend(graph[p]-visited)
+        if visited!=ends:
+            raise ValueError(f"{page['name']}: {wire['net']} has a disconnected branch or a missing junction")
 
 
 def main():

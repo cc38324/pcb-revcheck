@@ -17,6 +17,14 @@
       ]
     },
     {
+      "id": "power",
+      "title": "STPMIC1 系统电源与开机按键",
+      "anchors": ["U4", "B1"],
+      "members": ["C18", "C29", "C31", "C32", "C33", "C34", "C39", "C40", "C41", "C42", "C43", "C44", "C45", "C46", "C49", "C51", "C52", "R37", "R38", "R43", "L1", "L2", "L3", "L4"],
+      "net_patterns": ["VDDA"],
+      "new_page": true
+    },
+    {
       "id": "core-supply",
       "title": "处理器与内存电源 / MPU and DDR supplies",
       "net_patterns": [
@@ -24,17 +32,6 @@
         "VDD_DDR",
         "VDDA_1V8",
         "VTT_DDR"
-      ]
-    },
-    {
-      "id": "power",
-      "title": "系统电源 / STPMIC1 and power key",
-      "anchors": [
-        "U4",
-        "B1"
-      ],
-      "net_patterns": [
-        "VDDA"
       ]
     },
     {

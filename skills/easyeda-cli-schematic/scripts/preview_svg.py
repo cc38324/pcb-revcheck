@@ -161,7 +161,11 @@ def component(g,body,atts,docs,skipped,*,fields):
     if not isinstance(dev_props,dict):
         dev_props={}
     for k2,a in atts.items():
-        if not a.get("valueVisible") or a.get("x") is None or a.get("y") is None:continue
+        visible=a.get("valueVisible")
+        if visible is None:
+            # Native power flags inherit the name visibility from their symbol.
+            visible=pins[part].get(k2,{}).get("valueVisible")
+        if not visible or a.get("x") is None or a.get("y") is None:continue
         v=a.get("value")
         if k2=="Name" and (not v or v=="={Value}"):
             v=get("Value") or dev_props.get("Value") or dev_meta.get("title") or get("Global Net Name")
