@@ -11,7 +11,7 @@ SKILL = Path(__file__).resolve().parents[1] / "skills" / "easyeda-cli-schematic"
 sys.path.insert(0, str(SKILL / "scripts"))
 from circuit_input import extract, native_inventory, read_json
 from layout import audit_routes, functional_groups, plan
-from native import PageSource, compact, saved_drawing, saved_inventory, stable_id, wires_input, write_seed
+from native import PageSource, compact, saved_drawing, saved_inventory, stable_id, unfinished_pages, wires_input, write_seed
 from preview_svg import render
 from read_eda import pages
 
@@ -236,7 +236,7 @@ class IndependentSchematicTests(unittest.TestCase):
                        'startY':pg['height']-a[1],'endY':pg['height']-b[1],'yAxisDirection':'up'})
             original=f.read_text(encoding='utf8')
             end=original.find('{"type":"DOCHEAD"}',1)
-            f.write_text(original[:end]+''.join(s.text[2:])+original[end:],encoding='utf8')
+            f.write_text(original[:end]+''.join(s.lines[2:])+original[end:],encoding='utf8')
             saved=saved_drawing({**pg,'wires':[w]},f)
             self.assertTrue(saved['wire_shapes_match'])
             self.assertFalse(saved['symbol_clearance_match'])
@@ -254,7 +254,7 @@ class IndependentSchematicTests(unittest.TestCase):
                 if b!='a': s.attr(b,'NET','WIRE')
                 for i,wire,x,y in [('seg1','a',3,15),('seg2',b,15,30)]:
                     s.put('LINE',i,{'lineGroup':wire,'startX':x,'endX':y,'startY':90,'endY':90,'yAxisDirection':'up'})
-                f.write_text(''.join(s.text),encoding='utf-8')
+                f.write_text(''.join(s.lines),encoding='utf-8')
                 return saved_drawing(pg,f)
             split=make_split('b')
             self.assertTrue(split['wire_shapes_match'])
@@ -292,6 +292,33 @@ class IndependentSchematicTests(unittest.TestCase):
             self.assertEqual(render(file, "P01", p["project"], image, 1, 1)["omitted"], {})
             self.assertIn("translate(-1943 -5321)", image.read_text(encoding="utf-8"))
             ElementTree.parse(image)
+
+    def test_unit_caption_is_a_per_drawing_note(self):
+        d=self.data
+        rows=self.catalog["documents"][SYMBOL]["rows"]
+        rows.append(["PART","TEST.2",{"BBOX":[-10,4,10,-4]}])
+        d["parts"][0]["units"].append({**d["parts"][0]["units"][0],"unit":"TEST.2"})
+        arranged=plan(d,self.catalog,self.rules)
+        with tempfile.TemporaryDirectory() as dest:
+            idx=write_seed(Path(dest)/arranged["project"],arranged,self.catalog)
+            _,_,file=pages(idx)[0]
+            self.assertIn('"value":"2"',file.read_text(encoding='utf-8'))
+            live,_=saved_inventory(pages(idx))
+            self.assertEqual(sum(live.values()),3)
+
+    def test_resume_does_not_append_to_a_partly_drawn_or_edited_sheet(self):
+        arranged=plan(self.data,self.catalog,self.rules)
+        with tempfile.TemporaryDirectory() as dest:
+            native=pages(write_seed(Path(dest)/arranged["project"],arranged,self.catalog))
+            self.assertEqual(len(unfinished_pages(arranged,self.data,native,"Test")),1)
+            _,_,f=native[0]
+            original=f.read_text(encoding="utf-8")
+            it=original.index('{"type":"DOCHEAD"}',1)
+            s=PageSource("temp","P01","schema",1)
+            s.put("WIRE","stray",{"groupId":"","zIndex":255})
+            f.write_text(original[:it]+s.lines[-1]+original[it:],encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"partly drawn"):
+                unfinished_pages(arranged,self.data,native,"Test")
 
 
 if __name__ == "__main__":

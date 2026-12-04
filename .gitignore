@@ -17,5 +17,7 @@ out/
 /examples/**/output/
 /examples/**/cli-audit/
 /examples/**/cli-recheck-*/
+/examples/**/*.esch2.*.tmp
 /examples/stm32mp157/hardware/MP157-Python/sch/Schematic1/Schematic1.ecfg
 /examples/rockchip-factory/hardware/RK3588-CarDisplay/sch/Schematic1/Schematic1.ecfg
+/examples/rockchip-factory/hardware/RK3588-DisplayBoard/sch/Schematic1/Schematic1.ecfg

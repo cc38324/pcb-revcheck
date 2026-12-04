@@ -350,15 +350,59 @@ def interface_cell(connector,ic,nets,measure):
     return None
 
 
+def aligned_bus(left,right,nets):
+    """Join a matched high-density pin bank without covering either symbol."""
+    def facing(u,dir_):
+        land={p['net']:p for p in u['pins'] if p['net'] in nets and p['dir']==dir_}
+        return sorted(land.values(),key=lambda p:p['at'][1]) if land.keys()==nets else []
+    a,b=facing(left,(1,0)),facing(right,(-1,0))
+    if not a or not b or [p['net'] for p in a]!=[p['net'] for p in b]:
+        return None
+    ys={p['at'][1]-q['at'][1] for p,q in zip(a,b)}
+    if len(ys)!=1:
+        return None
+    ac,bc=basic_cell(left,nets),basic_cell(right,nets)
+    dx=round_up(ac.box.r-bc.box.x+68,5)
+    pos=(dx,ys.pop())
+    r=move_unit(right,pos)
+    units=[left,r]
+    wires=[*ac.wires,*(move_wire(w,pos) for w in bc.wires)]
+    occupied=[s for w in wires for s in segments(w)]
+    zones=list(blockers(units))
+    for p,q in zip(a,b):
+        start,end=p['at'],(q['at'][0]+dx,q['at'][1]+pos[1])
+        contacts=[pin_key(left,p),pin_key(r,q)]
+        if start[0]>=end[0] or obstruction(start,end,set(contacts),zones) or any(
+                intersects(start,end,x,y) for x,y in occupied):
+            return None
+        wires.append(route(p['net'],contacts,[[start,end]]))
+        occupied.append((start,end))
+    return Cell(units,wires,'aligned-bus')
+
+
 def assemble(units, global_pins, measure, limits):
     """Infer attachment from unique local pin ownership, never from old XY positions."""
     counts={net:len(pins) for net,pins in global_pins.items()}
     units=sorted(units,key=lambda q:(q['ref'],q['unit']))
     by_id={u['id']:u for u in units}
+    buses=defaultdict(set)
+    for n,ends in global_pins.items():
+        if len(ends)!=2 or flag_kind(n):continue
+        a,b=sorted(i for i,_ in ends)
+        if a in by_id and b in by_id and a!=b and a.startswith('U') and b.startswith('U'):
+            buses[a,b].add(n)
+    accepted=set()
+    cells=[]
+    for (a,b),nets in sorted(buses.items(),key=lambda row:(-len(row[1]),row[0])):
+        if len(nets)<8 or a in accepted or b in accepted:continue
+        c=aligned_bus(by_id[a],by_id[b],nets) or aligned_bus(by_id[b],by_id[a],nets)
+        if c and c.box.w<=limits[0] and c.box.h<=limits[1]:
+            cells.append(c)
+            accepted.update((a,b))
     linear_ids={u['id'] for u in units if linear(u)}
     anchors=defaultdict(list)
     for u in units:
-        if len(u['pins'])<3: continue
+        if len(u['pins'])<3 or u['id'] in accepted: continue
         for p in sorted(u['pins'],key=lambda k:(k['at'][1],k['pin'])):
             if p['net'] and p['net'] not in GROUND and p['dir'][0]:
                 anchors[p['net']].append((u['id'],p['pin']))
@@ -376,7 +420,7 @@ def assemble(units, global_pins, measure, limits):
             rail,_,pin,(anchor,k)=min(possible)
             proposed.append((rail,anchor,k,id_,pin))
     obligations={id_:rail for rail,_,_,id_,_ in proposed}
-    accepted=set(); reserved=set(); by_chip=defaultdict(list)
+    reserved=set(); by_chip=defaultdict(list)
     for rail,chip,k,id_,near in sorted(proposed):
         if id_ in reserved: continue
         chain=[(by_id[id_],near)]; reserved.add(id_)
@@ -389,7 +433,6 @@ def assemble(units, global_pins, measure, limits):
             if i not in linear_ids or i in reserved or obligations.get(i) is False: break
             chain.append((by_id[i],p)); reserved.add(i)
         by_chip[chip].append((rail,k,chain))
-    cells=[]
     for u in units:
         if u['id'] not in by_chip: continue
         choices=by_chip[u['id']]

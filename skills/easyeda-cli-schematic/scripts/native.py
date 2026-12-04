@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import hashlib
 import itertools
@@ -31,7 +31,7 @@ def compact(obj): return json.dumps(obj,ensure_ascii=False,separators=(",",":"))
 
 class PageSource:
     def __init__(self,uid,title,schematic,ts):
-        self.text=[]
+        self.lines=[]
         self.ticket=0
         self.put("DOCHEAD",None,{"docType":"SCH_PAGE","client":uid,"uuid":uid,
                  "version":str(ts),"updateTime":ts,"editVersion":"4.1.69","user":{}})
@@ -39,7 +39,7 @@ class PageSource:
 
     def put(self,kind,id_,data):
         self.ticket+=1
-        self.text.append(compact({"type":kind,"id":id_,"ticket":self.ticket} if id_ is not None else
+        self.lines.append(compact({"type":kind,"id":id_,"ticket":self.ticket} if id_ is not None else
                          {"type":kind})+"||"+compact(data)+"|\n")
 
     def attr(self,parent,key,value,*,at=(None,None),visible=False,size=None,align=None):
@@ -60,7 +60,7 @@ class PageSource:
             if k=="DOCHEAD" and key!=b.get("uuid"):
                 raise ValueError(f"unexpected library doc id {key}")
             if i: h.update({"id":i,"ticket":ticket})
-            self.text.append(compact(h)+"||"+compact(b)+"|\n")
+            self.lines.append(compact(h)+"||"+compact(b)+"|\n")
 
 
 PROJECT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -122,7 +122,7 @@ def write_seed(base,plan,cat,*,display_name=None):
                         px,py=pin["at"]
                         s.attr(f"{cid}-{pin['id']}","NO_CONNECT","yes",at=(px,h-py))
         for key in sorted(refs):s.library(key,lib[key]["rows"])
-        (layout/(title+".esch2")).write_text("".join(s.text),encoding="utf-8",newline="\n")
+        (layout/(title+".esch2")).write_text("".join(s.lines),encoding="utf-8",newline="\n")
     index=base/(name+".eprj3")
     proj={"name":display_name or name,"owner_uuid":pid,"creator_uuid":pid,"created_at":dt,"updated_at":dt,
           "modifier_uuid":pid,"content":"","archive":False,"cbb_project":0,"thumb":"",
@@ -183,19 +183,26 @@ class Bridge:
         return self.call("invoke","--ext-uuid","eda","--session",self.session_id,
                          "--code",code,"--args",val,"--timeout",(seconds-4)*1000,seconds=seconds)
 
-    def open_page(self,uuid,count):
-        for _ in range(32):
-            p=self.invoke("""
+    def open_page(self,uuid,count,context=None):
+        p=context
+        limit=time.monotonic()+165
+        while p is None:
+            try:
+                p=self.invoke("""
 const a=__CLI__.args;
 const p=await eda.dmt_Project.getCurrentProjectInfo();
 if(!p?.uuid) return null;
 const rows=await eda.dmt_Schematic.getAllSchematicPagesInfo();
 if(rows.length!==a.count || !rows.some(r=>r.uuid===a.uuid)) return null;
 return {project:p.uuid,version:eda.sys_Environment.getEditorCurrentVersion()};
-""",{"uuid":uuid,"count":count},seconds=30)
-            if p:break
-            time.sleep(.5)
-        else:raise RuntimeError("project or schematic page is not ready")
+""",{"uuid":uuid,"count":count},seconds=55)
+            except RuntimeError as exc:
+                if "REQUEST_TIMEOUT" not in str(exc) or time.monotonic()>=limit:
+                    raise
+            if p is None:
+                if time.monotonic()>=limit:
+                    raise RuntimeError("project or schematic page is not ready")
+                time.sleep(.55)
         a={"project":p["project"],"page":uuid}
         self.invoke("""
 const a=__CLI__.args;
@@ -445,6 +452,38 @@ def saved_drawing(pg,path):
             'visible_net_labels':named,'native_wires':sum(k=='WIRE' for k,_,_ in rows)}
 
 
+def planned_inventory(plan,data):
+    placed=Counter((p['name'],u['ref'],u['unit'],u['symbol'],u['device'],u.get('footprint'),
+                    u['at'][0],p['height']-u['at'][1],u.get('rotation',0),bool(u.get('mirror'))) for p in plan['pages']
+                   for b in p['blocks'] for u in b['units'])
+    nc=Counter((p['ref'],i) for p in data['parts'] for i in p['nc'])
+    return placed,nc
+
+
+def drawing_ok(p):
+    return all(p[k] for k in ('wire_shapes_match','flags_match','local_circuits_match','symbol_clearance_match'))
+
+
+def unfinished_pages(plan,data,docs,contest_title):
+    """Resume only with the original symbols and only on undrawn pages."""
+    if planned_inventory(plan,data)!=saved_inventory(docs):
+        raise ValueError("the saved symbol placement or NC differs from the original seed")
+    result=[]
+    for pg,(title,uid,file) in zip(plan['pages'],docs,strict=True):
+        if pg['name']!=title:
+            raise ValueError(f"wrong saved page: {title}")
+        rows=page_rows(documents(file))
+        text={b.get('value',b.get('text')) for k,_,b in rows if k=='TEXT'}
+        frame=any(k=='RECT' for k,_,_ in rows)
+        stamped=set(contest_lines(contest_title))<=text if contest_title else frame
+        if stamped and drawing_ok(saved_drawing(pg,file)):
+            continue
+        if frame or any(k in {'WIRE','LINE'} for k,_,_ in rows):
+            raise ValueError(f"{title} is partly drawn or edited; inspect it before resuming")
+        result.append((pg,(title,uid,file)))
+    return result
+
+
 def verify_project(plan,data,index,bridge,report,*,contest_title=None,erc=False):
     docs=pages(index)
     report['pages']=[]
@@ -471,19 +510,14 @@ def verify_project(plan,data,index,bridge,report,*,contest_title=None,erc=False)
     d=[[r,p,expected.get((r,p)),pin.get((r,p))] for r,p in sorted(expected.keys()|pin.keys())
        if expected.get((r,p))!=pin.get((r,p))]
     actual_locations,actual_nc=saved_inventory(docs)
-    planned_locations=Counter((p['name'],u['ref'],u['unit'],u['symbol'],u['device'],u.get('footprint'),
-                               u['at'][0],p['height']-u['at'][1],u.get('rotation',0),bool(u.get('mirror'))) for p in plan['pages']
-                              for b in p['blocks'] for u in b['units'])
-    planned_nc=Counter((p['ref'],i) for p in data['parts'] for i in p['nc'])
+    planned_locations,planned_nc=planned_inventory(plan,data)
     report.update({
         'expected_nc':sum(planned_nc.values()),'actual_nc':sum(actual_nc.values()),
         'missing_nc':sorted((planned_nc-actual_nc).elements()),'extra_nc':sorted((actual_nc-planned_nc).elements()),
         'placement_match':actual_locations==planned_locations,'symbols_readback':sum(actual_locations.values()),
         'same_parts':sorted(r['ref'] for r in data['parts'])==sorted(actual['parts']),
         'connected_pins_readback':len(pin),'exact_pin_net_match':not d,'differences':d,
-        'native_drawing_match':all(p['wire_shapes_match'] and p['flags_match'] and p['local_circuits_match']
-                                   and p['symbol_clearance_match']
-                                   for p in report['pages']), 'project':index.name})
+        'native_drawing_match':all(map(drawing_ok,report['pages'])), 'project':index.name})
     report['ok']=(report['same_parts'] and not d and actual_nc==planned_nc
                   and report['placement_match'] and report['native_drawing_match']
                   and all(p.get("contest_title_match",True) for p in report["pages"]))
@@ -494,20 +528,23 @@ def contest_lines(name):
     return ["项目名称 "+name,"嘉立创AI驱动硬件开发","工具生态热身赛。参赛人 陈晶"]
 
 
-def draw_layout(plan,data,catalog,base,cli,*,audit_dir=None,contest_title=None,erc=False):
+def draw_layout(plan,data,catalog,base,cli,*,audit_dir=None,contest_title=None,erc=False,resume=False):
     if contest_title and (len(contest_title)>35 or any(c in contest_title for c in "\r\n")):
         raise ValueError("contest title must be a short single-line project name")
-    index=write_seed(base,plan,catalog,display_name=contest_title)
+    index=base/(plan['project']+'.eprj3') if resume else write_seed(base,plan,catalog,display_name=contest_title)
     tmp=audit_dir or base/"cli-audit"
     tmp.mkdir(parents=True)
     bridge=Bridge(cli,tmp)
     docs=pages(index)
     out={"parts":plan["parts"],"pins":plan["connected_pins"],"pages":[]}
     try:
-        for pg,(title,uuid,file) in zip(plan["pages"],docs,strict=True):
-            assert pg["name"]==title
-            with bridge.session(index):
-                ctx=bridge.open_page(uuid,len(docs))
+        pending=unfinished_pages(plan,data,docs,contest_title) if resume else list(zip(plan['pages'],docs,strict=True))
+        with (bridge.session(index) if pending else nullcontext()):
+            ctx=None
+            for pg,(title,uuid,file) in pending:
+                if pg["name"]!=title:
+                    raise ValueError(f'wrong sheet order: {title}, expected {pg["name"]}')
+                ctx=bridge.open_page(uuid,len(docs),ctx)
                 out["editor"]=ctx["version"]
                 simple=wires_input(pg)
                 ids=[]
@@ -551,8 +588,8 @@ def draw_layout(plan,data,catalog,base,cli,*,audit_dir=None,contest_title=None,e
                     headings.append({"x":pg["width"]-319,"y":69,"text":plan["project"],"size":12})
                     headings.append({"x":pg["width"]-319,"y":49,"text":f"{title} / {len(docs)}    {plan['paper']}","size":9})
                 bridge.on(ctx,uuid,ANNOTATE,{"boxes":rbox,"titles":headings})
-            if not file.is_file():raise RuntimeError(f"page was not persisted: {file}")
-            print(f"{title} 保存，{len(ids)} 组导线",flush=True)
+                if not file.is_file():raise RuntimeError(f"page was not persisted: {file}")
+                print(f"{title} 保存，{len(ids)} 组导线",flush=True)
         verify_project(plan,data,index,bridge,out,contest_title=contest_title,erc=erc)
     except Exception as e:
         out["ok"]=False

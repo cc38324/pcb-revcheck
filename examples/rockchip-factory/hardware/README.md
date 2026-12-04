@@ -1,6 +1,10 @@
 # RK3588 样例的原生工程与规则验证输入
 
-[RK3588-CarDisplay](RK3588-CarDisplay/RK3588-CarDisplay.eprj3) 是本目录唯一可编辑的项目。用嘉立创 EDA 专业版打开索引，保留同目录的 `sch/` 文件。它是基于 CM3588 模组的车机屏幕载板原理图，不含 PCB。
+[RK3588-DisplayBoard](RK3588-DisplayBoard/RK3588-DisplayBoard.eprj3) 是本样例的主工程，打开索引时保留同目录的 `sch/`。它直接布置 RK3588 非 S 和周边器件的原理图，不依赖 CM3588 核心板。查看 [复核命令](../README.md#复核整板) 和 [图页导航](../spec/chipboard/acceptance.md)。
+
+## 历史载板对照
+
+[RK3588-CarDisplay](RK3588-CarDisplay/RK3588-CarDisplay.eprj3) 是之前的 CM3588 载板试验。只用于和裸芯片主板做范围对照，不纳入整板验收。
 
 [车机需求](../spec/car-display/requirements.md) · [验收和联调](../spec/car-display/acceptance.md) · [脚位与器件来源](../library/car-display/README.md)
 

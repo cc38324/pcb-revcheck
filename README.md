@@ -101,7 +101,7 @@ python -m pcb_revcheck dfm path/to/project --rules tests/fixtures/dfm/defaults.t
 
 ## 正式样例
 
-- [RK3588](examples/rockchip-factory/README.md) 包含 RK3588 和配套电源芯片的建库与规则验证。
+- [RK3588](examples/rockchip-factory/README.md) 是裸 RK3588 显示主板，含 RK806-1 电源、板载 DDR、eMMC、Wi-Fi／蓝牙、USB 与显示原理图，另有建库与规则验证。
 - [STM32MP157](examples/stm32mp157/README.md) 包含可打开的八页原理图、已核对网表和重画命令。
 
 两个样例各有 `spec/`、`library/`、`hardware/` 和 `out/`。样例源文件随 Skill 一起提交，不另建 Git。每次运行生成的工程、预览和报告留在样例的 `out/`，不会进 Git。基础功能的测试数据放在 `tests/fixtures/`。

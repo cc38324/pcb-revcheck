@@ -316,7 +316,9 @@ def plan(data,catalog,rules):
             y=m
         rows=[]
         max_h=h-m-159
-        pieces=assemble(grouped[key],global_pins,measure,(usable,max_h))
+        # A cell must still fit after reserving whole grid units on the sheet.
+        grid=opt["grid"]
+        pieces=assemble(grouped[key],global_pins,measure,(math.floor(usable/grid)*grid,math.floor(max_h/grid)*grid))
         pieces=[(c.box,c) for c in pieces]
         for box,c in sorted(pieces,key=lambda a:(-a[0].h,-a[0].w,a[1].units[0]["id"])):
             ww,hh=round_up(box.w,opt["grid"]),round_up(box.h,opt["grid"])

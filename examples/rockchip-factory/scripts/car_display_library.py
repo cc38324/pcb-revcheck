@@ -1,4 +1,4 @@
-"""Small native symbol factory for a schematic-only carrier, no guessed pads."""
+"""Native symbols for the Rockchip sample schematics, no guessed pads."""
 
 from hashlib import sha256
 import json
@@ -88,7 +88,8 @@ def _small(unit,kind):
     return neck,12,strokes
 
 
-def add_device(docs,tag,mpn,units,*,kind=None,package=None):
+def add_device(docs,tag,mpn,units,*,kind=None,package=None,pitch=14,
+               description="Carrier design draft. Confirm land pattern against exact order code."):
     """units: ordered map short name -> [(pad, pin name, pin type, side)]."""
     si,di=ident(tag,"symbol"),ident(tag,"device")
     data=[]
@@ -103,7 +104,7 @@ def add_device(docs,tag,mpn,units,*,kind=None,package=None):
             both={row[3] for row in pins}=={"L","R"}
             w=max(30,min(180,5*((maxchars*(2 if both else 1)+8)//2)))
             per_side=max(sum(c==s for _,_,_,c in pins) for s in ("L","R"))
-            h=max(12,9+7*(per_side-1))
+            h=max(12,9+pitch*(per_side-1)//2)
             shapes=[_rect(unit,w,h)]
         data.append(["PART",unit,{"BBOX":[-w,h,w,-h],"title":unit}])
         data.extend(shapes)
@@ -113,14 +114,14 @@ def add_device(docs,tag,mpn,units,*,kind=None,package=None):
                 if p in seen:
                     raise ValueError(f"{tag}: pad {p} in two units")
                 seen.add(p)
-                y=0 if kind else ((len(ps)-1)*7-14*idx)
+                y=0 if kind else ((len(ps)-1)*pitch//2-pitch*idx)
                 data.extend(_pin(unit,p,name,typ,s,(-1 if s=="L" else 1)*(w+12),y,12,not kind))
         bindings.append({"device":di,"symbol":si,"unit":unit})
     docs[si]=_doc("SYMBOL",si,mpn,{"description":"Schematic-only reviewed pin definition","tags":[],"docType":2,"source":""},
                   [["CANVAS","CANVAS",{"originX":0,"originY":0,"yAxisDirection":"up"}],*data])
     ref=tag.split("_",1)[0].rstrip("0123456789")
     docattrs={"Symbol":si,"Manufacturer Part":mpn,"Name":mpn,"Designator":ref+"?",
-              "Description":"Carrier design draft. Confirm land pattern against exact order code."}
+              "Description":description}
     if package:
         docattrs["Package"]=package
     docs[di]=_doc("DEVICE",di,mpn,{"tags":[],"source":"","images":[],"attributes":docattrs},[])

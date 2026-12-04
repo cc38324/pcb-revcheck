@@ -31,6 +31,7 @@ python "$sch/scripts/preview_svg.py" out/fresh/MP157-Python --out out/fresh/view
 ## 验证范围
 
 - 重复规划，同一输入应得到同一 Python 计划。旧图重排或移动不能进入新计划。相异网络交叉、连接被标 NC、找不到实际引脚或器件超出版面时拒绝继续。
+- 高密度总线同页绘制时，两个符号上实际一一对应的引脚应彼此相对。只有端点顺序、间距、方向都能对齐、且导线不会碰到符号或其他网络时才拉直线，不能为排线改脚或改网。RK3588 样例四页 DDR 是这种画法。
 - 检查同一功能块能否沿实线阅读。MP157 的 STPMIC1 示例应从 U4 直接接到四颗电感，并把 C51 等 5V 输入电容画到同一组并联轨。计划 JSON 中的 `circuits`、`local_wires` 和 `power_flags` 用于比对画法。高密度或跨页网络仍可保留标签，不要求每一条都拉实线。
 - MP157 的 USB-A `J2` 与保护器件 `U11` 的 D+、D− 应从两个符号相对的一侧接线，不从 J2 左侧折回穿过本体。不要通过改两个网络的名称、重绑引脚或把元件挪出功能组来规避检查。
 - 代码自测运行 `python -m unittest discover -s tests -p test_cli_schematic_layout.py -v`，无需 EDA 客户端。正式可编辑交付还需上面的 CLI 保存及重开验收。
