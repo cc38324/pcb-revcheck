@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
-from ..eda import InputError, locate_pcb, read_documents, read_index
+from ..eda import InputError, locate_pcb, read_documents, read_index, structured_index
 from .git_project import ProjectRepo, git, init_directory
 
 
@@ -18,10 +18,12 @@ INSTRUCTIONS = """# 嘉立创工程维护约定
 - 保护未授权的器件、铜、板边、规则及其他人未提交的工作。需要同时改动的原生文件出现未提交冲突时先说明，不覆盖。
 - 在原目录读回已改文件并在同一主分支按功能提交。只暂存本次相关文件，不擅自推送。
 - 对比基线从 Git 对象或历史读出，不另建工程副本。生产结论以所需的工程验证为准。
+- 需求与验收放 `spec/`，符号及封装放 `library/`，唯一原生工程放 `hardware/`。运行输出统一放 `out/`，不提交。
+- 制造资料从干净的主分支 HEAD 用 `project-release` 导出。每次先整目录清除 `out/release/` 中的旧资料，不复用旧文件。Gerber ZIP、BOM、贴片坐标与报告必须可追到同一个完整 Git hash。生成失败不留看似可用的半包。
 """
 
 TYPES = "*.eprj3 text eol=lf\n*.epcb2 text eol=lf\n*.esch2 text eol=lf\n*.esym text eol=lf\n*.efoo text eol=lf\n"
-IGNORE = ".eda-local/\n.DS_Store\nThumbs.db\n*.tmp\n"
+IGNORE = "/out/\n.eda-local/\n.DS_Store\nThumbs.db\n*.tmp\n"
 
 
 def _write(target,text):
@@ -35,6 +37,25 @@ def _json(value):
 
 def _key():
     return uuid4().hex[:16]
+
+
+def write_structure(root,label):
+    docs={
+        'README.md': f'# {label}\n\n需求与验收见 `spec/`，库文件见 `library/`，可编辑原生工程见 `hardware/`。\n每次运行的产物在 `out/`，不进 Git。\n',
+        'spec/requirements.md': f'# {label}需求说明\n\n记录用途、供电、接口、机械边界和明确不做的事项。尚未确认的内容标为待定。\n',
+        'spec/acceptance.md': '# 验收口径\n\n按功能列出预期行为、检查方法和通过条件。记录所用工程的 Git 提交和实测证据。\n',
+        'library/footprints/README.md': '# 封装库\n\n保存工程自建或明确纳入版本的封装与尺寸、脚号和来源记录。\n',
+        'library/symbols/README.md': '# 原理图符号库\n\n保存工程自建或明确纳入版本的符号与脚号依据。\n',
+        'hardware/README.md': '# 原生硬件工程\n\n打开子目录内同名 `.eprj3`。在原目录修改并提交，不维护另一份可写工程。\n',
+    }
+    result=[]
+    for name,content in docs.items():
+        path=root/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        _write(path,content)
+        result.append(path)
+    (root/'out').mkdir()
+    return result
 
 
 def write_blank_project(root,name,with_pcb):
@@ -89,13 +110,12 @@ def write_blank_project(root,name,with_pcb):
     return index,sheet,uid,pcb,pcb_uid
 
 
-def verify_native_pcb(index,uid,pcb_uid,cli,scripts):
+def verify_native_pcb(index,uid,pcb_uid,cli,scripts,logs):
     sys.path.insert(0,str(scripts))
     try:
         from native import Bridge
     finally:
         sys.path.remove(str(scripts))
-    logs=index.parent/".eda-local"/"cli-init"
     logs.mkdir(parents=True)
     b=Bridge(cli,logs)
     with b.session(index):
@@ -134,12 +154,15 @@ def create(folder, *, name=None, main="main", cli=None, scripts=None):
     _write(root/".gitignore",IGNORE)
     _write(root/".gitattributes",TYPES)
     _write(root/"AGENTS.md",INSTRUCTIONS)
-    index,sheet,uid,pcb,pcb_uid=write_blank_project(root,label.strip(),cli is not None)
-    paths=[index,sheet,root/".gitignore",root/".gitattributes",root/"AGENTS.md"]
+    paths=write_structure(root,label.strip())
+    native=structured_index(root).parent
+    index,sheet,uid,pcb,pcb_uid=write_blank_project(native,label.strip(),cli is not None)
+    paths.extend([index,sheet,root/".gitignore",root/".gitattributes",root/"AGENTS.md"])
     if pcb is not None:
-        if verify_native_pcb(index,uid,pcb_uid,cli,scripts)!=pcb:
+        if verify_native_pcb(index,uid,pcb_uid,cli,scripts,root/'out'/'cli-init')!=pcb:
             raise InputError("打开的不是所选工程目录的 PCB")
         paths.append(pcb)
+        paths.extend(sorted(native.glob('sch/**/*.ecfg')))
     repo=ProjectRepo(index,main=main)
     result=repo.commit(paths,"创建嘉立创工程基线")
     result.update(initial_commit=result["head"],mode="native_schematic_and_pcb" if cli else "schematic_only")

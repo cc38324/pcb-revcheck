@@ -10,7 +10,7 @@ import sys
 
 
 ALIASES={"paper":"evidence","land":"land_pattern","netlist":"netlist"}
-PROJECT={"project-init","project-status","project-review","project-commit"}
+PROJECT={"project-init","project-status","project-review","project-commit","project-release"}
 READ_ONLY={"inspect","pack","batch-dfm","simulate","supply"}
 
 

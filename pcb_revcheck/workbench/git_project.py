@@ -7,7 +7,7 @@ import stat
 import subprocess
 from tempfile import NamedTemporaryFile
 
-from ..eda import InputError, read_index
+from ..eda import InputError, locate_index, read_index, structured_index
 
 
 # Do not let an inherited environment silently redirect operations.
@@ -17,7 +17,9 @@ _REPO_ENV={"GIT_DIR","GIT_WORK_TREE","GIT_COMMON_DIR","GIT_INDEX_FILE","GIT_NAME
 
 def git(root, *args, check=True, binary=False):
     env={k:v for k,v in os.environ.items() if k.upper() not in _REPO_ENV}
-    p=subprocess.run(["git","-C",str(root),"--literal-pathspecs",*map(str,args)],
+    # check-ignore takes literal paths and rejects the global pathspec magic flag.
+    mode=[] if args[0]=='check-ignore' else ['--literal-pathspecs']
+    p=subprocess.run(["git","-C",str(root),*mode,*map(str,args)],
                      stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,check=False)
     if check and p.returncode:
         reason=p.stderr.decode("utf-8",errors="replace").strip() or p.stdout.decode("utf-8",errors="replace").strip()
@@ -67,15 +69,16 @@ def _branch(root, explicit, current):
 class ProjectRepo:
     def __init__(self, project, *, main=None):
         chosen=_actual(project)
-        folder=chosen if chosen.is_dir() else chosen.parent
         if chosen.is_dir():
-            candidates=[p for p in folder.iterdir() if p.suffix.lower()==".eprj3" and p.is_file()]
-            if len(candidates)!=1:
-                raise InputError("工程目录内必须有且仅有一个 .eprj3，可以直接指定工程索引")
-            chosen=candidates[0]
+            chosen=_actual(locate_index(chosen))
         if chosen.suffix.lower()!=".eprj3" or not chosen.is_file() or _link(chosen):
             raise InputError("须指定原工程目录或普通 .eprj3 工程索引")
         read_index(chosen)
+        folder=chosen.parent
+        if len(chosen.parents)>=3:
+            root=chosen.parents[2]
+            if chosen==structured_index(root):
+                folder=root
         self.root,self.index=folder,chosen
         gdir=folder/".git"
         if _link(gdir) or not gdir.is_dir():

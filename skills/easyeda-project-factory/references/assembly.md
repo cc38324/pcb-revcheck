@@ -1,13 +1,21 @@
 # 从创建到改版，始终使用原工程 Git
 
-把 `$factory` 设为本技能的 `scripts/eda_factory.py`。新工程直接在选定的最终目录建立独立仓库和首个提交。默认用官方 CLI 初始化一张原理图和一块 PCB。只要原理图时显式加 `--schematic-only`。Git 作者使用本机既有设置。
+把 `$factory` 设为本技能的 `scripts/eda_factory.py`。所有新建正式工程直接在选定的最终目录 `git init`，使用本机 Git 作者提交首个工程基线。默认通过官方 CLI 核对新建的一张原理图和一块 PCB。只要原理图时显式加 `--schematic-only`。
 
 ```powershell
 python $factory project-init E:/project/Controller-Rev2 --name "控制器二代"
 python $factory project-status E:/project/Controller-Rev2
 ```
 
-已有工程不重建，不复制，不隐式初始化或提交别人未确认的变更。需要按项目建立 Git 基线时，由用户指定原工程目录和基线，再原位建立。对于已有主分支但不在该分支的工作区，先保留工作并核对可快进关系，不能无损归并则说明原因。
+```text
+Controller-Rev2/                     独立 .git、.gitignore、AGENTS.md 和总 README
+├── spec/                             requirements.md 需求说明、acceptance.md 验收口径
+├── library/                          symbols/ 符号库、footprints/ 封装库与来源说明
+├── hardware/Controller-Rev2/         唯一原生工程，打开 Controller-Rev2.eprj3
+└── out/                              预览、临时日志与 release/ 制造包，全部忽略
+```
+
+目录名与 `.eprj3` 基名相同，Git 根在工程总目录。正式工程的 Git 检查可传总目录或原生索引。已有工程不重建、不搬迁、不复制，不隐式 `git init` 或提交别人未确认的变更。`examples/` 及测试夹具保留原状，不为示例创建嵌套仓库。对于已经有主分支但不在该分支的工作区，先保留现有工作并核对快进关系，不能无损归并则说明原因。
 
 ## 从许愿到原理图和 PCB
 
@@ -26,7 +34,7 @@ python $factory project-status E:/project/Controller-Rev2
 python $factory project-review E:/project/Controller-Rev2 --base HEAD --expect approved-eco.json
 git -C E:/project/Controller-Rev2 diff --check
 git -C E:/project/Controller-Rev2 diff
-python $factory project-commit E:/project/Controller-Rev2 --file Controller-Rev2.eprj3 --file pcb/PCB1.epcb2 -m "调整 LED 控制网络"
+python $factory project-commit E:/project/Controller-Rev2 --file hardware/Controller-Rev2/Controller-Rev2.eprj3 --file hardware/Controller-Rev2/pcb/PCB1.epcb2 -m "调整 LED 控制网络"
 ```
 
 `project-review` 直接读 Git 历史中的 PCB，逐焊盘对照工作区，不签出基线。该命令只验收网络分配，不验证铜、机械或规则。提交前再核对这些实际变更。真实设计文件尚有别人未提交的改动时不覆盖、不代为提交。原位写盘前先保存并关闭同一文档的其他写入会话，避免编辑器回写旧内容。

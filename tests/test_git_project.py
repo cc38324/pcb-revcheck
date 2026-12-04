@@ -30,13 +30,20 @@ class TestGitProject(unittest.TestCase):
 
     def test_create_initial_commit_in_final_directory(self):
         data=create(self.root,name="测试板",main="main")
-        i=self.root/"FinalBoard.eprj3"
+        i=self.root/"hardware/FinalBoard/FinalBoard.eprj3"
         self.assertEqual(data["head"],data["initial_commit"])
         self.assertEqual(data["branch"],"main")
         self.assertEqual(data["status"],[])
         self.assertEqual(Path(data["project"]),i)
-        self.assertEqual({"FinalBoard.eprj3","AGENTS.md",".gitattributes",".gitignore","sch/Schematic1/P1.esch2"},
+        self.assertEqual({"AGENTS.md",".gitattributes",".gitignore","README.md","hardware/README.md",
+                         "hardware/FinalBoard/FinalBoard.eprj3","hardware/FinalBoard/sch/Schematic1/P1.esch2",
+                         "library/footprints/README.md","library/symbols/README.md",
+                         "spec/requirements.md","spec/acceptance.md"},
                          set(git(self.root,"diff-tree","--root","--no-commit-id","-r","--name-only","HEAD").splitlines()))
+        self.assertEqual(ProjectRepo(self.root).index,i)
+        self.assertEqual(ProjectRepo(i.parent).root,self.root)
+        self.assertTrue((self.root/"out").is_dir())
+        self.assertTrue(git(self.root,'check-ignore','--','out/release/Gerber.zip').strip())
         self.assertEqual([p.name for p in Path(self.temp).iterdir() if p.is_dir()],["FinalBoard"])
         with self.assertRaisesRegex(InputError,"不覆盖"):
             create(self.root)
@@ -55,7 +62,7 @@ class TestGitProject(unittest.TestCase):
         content=i.read_bytes()+b"\n"
         replace_project_files(repo,[(i,i.read_bytes(),content)])
         repo.commit([i],"edit just the project index")
-        self.assertEqual(git(self.root,"show","--pretty=format:","--name-only","HEAD").strip(),i.name)
+        self.assertEqual(git(self.root,"show","--pretty=format:","--name-only","HEAD").strip(),repo.relative(i))
         self.assertEqual(git(self.root,"diff","--cached","--name-only").strip(),staged.name)
         self.assertEqual(i.read_bytes(),content)
 

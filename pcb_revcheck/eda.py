@@ -113,13 +113,26 @@ def pad_nets(pcb: Document, path: Path) -> Iterator[tuple[Record, str, str, str 
         yield row, part, number, element, net
 
 
+def structured_index(root: Path) -> Path:
+    """Official editor: the folder name and its .eprj3 basename must agree."""
+    name = root.resolve().name
+    return root / "hardware" / name / f"{name}.eprj3"
+
+
+def locate_index(folder: Path) -> Path:
+    indexes = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".eprj3"]
+    nested = structured_index(folder)
+    if nested.is_file():
+        indexes.append(nested)
+    if len(indexes) != 1:
+        raise InputError(f"{folder} 内须有一个 .eprj3 索引，或直接指定索引路径")
+    return indexes[0]
+
+
 def locate_pcb(source: Path, board: str | None = None) -> tuple[Path, Path | None]:
     """Find the PCB and, for a folder project, its index."""
     if source.is_dir():
-        indexes = sorted(p for p in source.iterdir() if p.is_file() and p.suffix.lower() == ".eprj3")
-        if len(indexes) != 1:
-            raise InputError(f"{source} 内须有一个 .eprj3 索引，或直接指定索引路径")
-        source = indexes[0]
+        source = locate_index(source)
 
     if not source.is_file():
         raise InputError(f"找不到输入文件 {source}")

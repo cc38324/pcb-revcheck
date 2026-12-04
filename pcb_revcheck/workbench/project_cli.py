@@ -39,6 +39,11 @@ def main(argv=None, *, scripts):
     new.add_argument("--main",default="main",help="仅新仓库的初始主分支，默认 main")
     new.add_argument("--cli",default="lceda-pro",help="嘉立创 EDA 专业版官方 CLI")
     new.add_argument("--schematic-only",action="store_true",help="显式创建只有原理图的工程")
+    pack=sub.add_parser('project-release',help='清除旧制造包，在原工程已提交的 HEAD 上重新生成带 Git hash 的制造资料')
+    pack.add_argument('project',type=Path)
+    pack.add_argument('--main',help='明确项目现有主分支，仅在识别有歧义时使用')
+    pack.add_argument('--board',help='多块 PCB 时选择板名')
+    pack.add_argument('--cli',default='lceda-pro',help='嘉立创 EDA 专业版官方 CLI')
     for action,text in (("project-status","查看原工程主分支和未提交改动"),
                         ("project-commit","在主分支提交明确指定的文件"),
                         ("project-review","从 Git 历史直接对比工作区焊盘网络，不签出基线")):
@@ -54,14 +59,17 @@ def main(argv=None, *, scripts):
             f.add_argument("--expect",type=Path)
     a=p.parse_args(argv)
     try:
+        cli=None
+        if a.action=='project-release' or a.action=='project-init' and not a.schematic_only:
+            cli=shutil.which(a.cli)
+            if not cli or Path(cli).name.casefold() not in ('lceda-pro','lceda-pro.exe'):
+                raise InputError('找不到嘉立创 EDA 专业版官方 CLI；--cli 可指定 lceda-pro 的完整路径')
         if a.action=="project-init":
-            cli=None
-            if not a.schematic_only:
-                cli=shutil.which(a.cli)
-                if not cli or Path(cli).name.casefold() not in ("lceda-pro","lceda-pro.exe"):
-                    raise InputError("找不到嘉立创 EDA 专业版官方 CLI；--cli 可指定 lceda-pro 的完整路径")
             from .bootstrap import create
             result=create(a.directory,name=a.name,main=a.main,cli=cli,scripts=scripts)
+        elif a.action=='project-release':
+            from .release import release
+            result=release(ProjectRepo(a.project,main=a.main),cli=cli,scripts=scripts,board=a.board)
         else:
             project=ProjectRepo(a.project,main=a.main)
             if a.action=="project-status":

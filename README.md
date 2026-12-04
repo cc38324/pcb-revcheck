@@ -13,7 +13,7 @@ python $factory project-status E:/project/Controller-Rev2
 python $factory project-review E:/project/Controller-Rev2 --base HEAD
 ```
 
-`project-init` 用原生文件创建原理图和 PCB，并通过嘉立创官方 CLI 验证后提交。历史比对直接读 Git 对象，不签出基线。原理图和铜通过官方接口或编辑器在目标工程内改动，脚本可做机械导入、DFM、线性电路仿真、手册取证和库存复查。[原工程工作流](skills/easyeda-project-factory/references/assembly.md)
+`project-init` 在最终目录先建立独立 Git，再建立需求、验收、库、原生硬件与输出目录，并通过嘉立创官方 CLI 核对原理图和 PCB 后提交。历史比对直接读 Git 对象，不签出基线。正式制造资料用 `project-release` 清掉旧包再导出，Gerber、BOM 和贴片坐标以完整 Git hash 命名。[原工程工作流](skills/easyeda-project-factory/references/assembly.md) · [制造资料打包](skills/easyeda-project-factory/references/release.md)
 
 ## 快速运行
 
