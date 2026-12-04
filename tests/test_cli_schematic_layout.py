@@ -196,9 +196,9 @@ class IndependentSchematicTests(unittest.TestCase):
 
     def test_repository_stm32_example_replans_from_its_own_files(self):
         root=SKILL.parents[1]/'examples/stm32mp157'
-        index=root/'MP157-Python/MP157-Python.eprj3'
-        original,library=extract(index,root/'netlist.json','MP157-Python')
-        p=plan(original,library,read_json(SKILL/'assets/mp157-groups.json'))
+        index=root/'hardware/MP157-Python/MP157-Python.eprj3'
+        original,library=extract(index,root/'spec/netlist.json','MP157-Python')
+        p=plan(original,library,read_json(root/'spec/mp157-groups.json'))
         self.assertEqual((p['parts'], p['connected_pins']), (289, 1262))
         saved=pages(index)
         self.assertEqual(len(saved),8)

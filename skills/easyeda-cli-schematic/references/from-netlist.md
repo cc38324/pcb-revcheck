@@ -12,12 +12,12 @@
 
 ## 从项目到 SVG
 
-以下命令在仓库根目录运行。把输入换成自己的工程及网表。仓库内的 [STM32MP157 正式样例](../../../examples/stm32mp157/README.md) 有可打开的工程、已核对网表和复现命令。分组文件仅包含功能意图，不含旧版坐标。
+以下命令在仓库根目录运行。把输入换成自己的工程、网表及功能分组。仓库内的 [STM32MP157 样例](../../../examples/stm32mp157/README.md) 在 `hardware/` 提供可打开的工程，在 `spec/` 提供网表和分组。分组只表达功能意图，不含旧版坐标。
 
 ```powershell
 $sch = "skills/easyeda-cli-schematic"
 python "$sch/scripts/circuit_input.py" D:/path/to/reference.eprj3 --native-netlist D:/path/to/native.net --name MP157-Python --out out/fresh/input
-python "$sch/scripts/layout.py" out/fresh/input/circuit.json --catalog out/fresh/input/catalog.json --rules "$sch/assets/mp157-groups.json" --out out/fresh/plan.json
+python "$sch/scripts/layout.py" out/fresh/input/circuit.json --catalog out/fresh/input/catalog.json --rules D:/path/to/groups.json --out out/fresh/plan.json
 python "$sch/scripts/native.py" out/fresh/plan.json --circuit out/fresh/input/circuit.json --catalog out/fresh/input/catalog.json --out out/fresh/MP157-Python
 python "$sch/scripts/preview_svg.py" out/fresh/MP157-Python --out out/fresh/view
 ```

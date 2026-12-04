@@ -1,6 +1,8 @@
 import hashlib
+import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from copy import deepcopy
 
@@ -51,7 +53,7 @@ class FactoryTests(unittest.TestCase):
             classify("4","AMBIGUOUS","I")
 
     def test_stencil_rejects_bad_geometry_and_keeps_nine_separate_paths(self):
-        rule=profile(EXAMPLES/"rk806-1.json")["trial_stencil"]
+        rule=profile(EXAMPLES/"library/profiles/rk806-1.json")["trial_stencil"]
         plan,report=windows(5.5,5.5,rule)
         verify_windows([{"path":a.path()} for a in plan],plan,"unit test")
         self.assertEqual(len(plan),9)
@@ -75,6 +77,15 @@ class FactoryTests(unittest.TestCase):
         other='{"type":"PAD","ticket":2,"id":"e2"}||{"num":"2"}|'
         gone='{"type":"PAD","ticket":3,"id":"e1"}|||'
         self.assertEqual(len(raw_records([base,other,gone])),1)
+
+    def test_rockchip_example_profiles_and_board_have_matching_bindings(self):
+        recipes={k:profile(EXAMPLES/f"library/profiles/{k}.json") for k in ("rk3588","rk806-1")}
+        self.assertEqual({k:v["catalog"]["lcsc"] for k,v in recipes.items()},
+                         {"rk3588":"C5156490","rk806-1":"C5156483"})
+        board=tomllib.loads((EXAMPLES/"hardware/board.toml").read_text(encoding="utf-8"))
+        nets={(p["ref"],n):v for p in board["parts"] for n,v in p["nets"].items()}
+        rules=json.loads((EXAMPLES/"spec/board-rules.json").read_text(encoding="utf-8"))
+        self.assertEqual(_validate(rules,nets),1)
 
     def test_rule_compiler_requires_exact_pad_binding_and_reports_missing_inputs(self):
         plan={"schema":1,"intent":"validation_only","pairs":[{

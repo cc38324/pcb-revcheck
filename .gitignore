@@ -8,8 +8,13 @@ dist/
 # Generated projects, previews, packages, and verification reports.
 out/
 
+# Preserve the sample directory layout without tracking any build outputs.
+!/examples/*/out/
+/examples/*/out/*
+!/examples/*/out/.gitkeep
+
 # Local artifacts that the editor or CLI can create when opening a sample.
 /examples/**/output/
 /examples/**/cli-audit/
 /examples/**/cli-recheck-*/
-/examples/stm32mp157/MP157-Python/sch/Schematic1/Schematic1.ecfg
+/examples/stm32mp157/hardware/MP157-Python/sch/Schematic1/Schematic1.ecfg

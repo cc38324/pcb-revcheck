@@ -2,6 +2,10 @@
 
 此目录是 **RK3588 非 S** 和 **RK806-1** 的证据与工程绑定样例，不是最小系统、量产板或完整可运行的参考设计。上游 PDF、XLSX 和供货库文件不进入 Git。
 
+- `spec/` 放 [需求说明](spec/requirements.md)、[验收口径](spec/acceptance.md) 和 [板级验证规则](spec/board-rules.json)。
+- `library/` 放 [器件资料配置](library/profiles/)，以及 [符号](library/symbols/README.md) 和 [封装](library/footprints/README.md) 来源说明。
+- `hardware/` 放 [工程设计输入](hardware/README.md)，`scripts/` 放试板与钢网复核脚本。生成物只写 `out/`。样例不独立建 Git，输入随 Skill 一起提交。
+
 - RK3588 对照 Rev 2.2、Rev 1.9、底视图和 Rockchip PinOut。区分复用组、手册 Function Number 和实际 IOC 寄存器值，不从名称猜寄存器。
 - RK806-1 对照 Rev 1.4/1.2，核查 EP 接地、10 个 Buck、PLDO、NLDO、SPI/I²C 和时序。15 个符号单元是设计分组，不能视为参考板已逐脚移植。
 - RK806-1 机械 ePAD 名义值 5.49 mm，5.50 mm 是目录草稿铜盘。试验 3×3 方窗，1.36 mm 边长，0.32 mm 窗桥、约 55% 覆盖。确认原生库 EP 的自动开窗与独立钢网窗不会重叠，再以 Gerber 回读，工艺尺寸以目标装配为准。
@@ -13,13 +17,15 @@
 ```powershell
 python -m pip install -e ".[factory]"
 $factory = "skills/easyeda-project-factory/scripts/eda_factory.py"
-python $factory datasheet fetch examples/rockchip-factory/rk3588.json --sources out/rockchip-sources
-python $factory datasheet fetch examples/rockchip-factory/rk806-1.json --sources out/rockchip-sources
-python $factory datasheet audit examples/rockchip-factory/rk3588.json --sources out/rockchip-sources --out out/rk3588-evidence.json
-python $factory datasheet audit examples/rockchip-factory/rk806-1.json --sources out/rockchip-sources --out out/rk806-evidence.json
+$sample = 'examples/rockchip-factory'
+$run = "$sample/out/evidence"
+python $factory datasheet fetch "$sample/library/profiles/rk3588.json" --sources "$run/sources"
+python $factory datasheet fetch "$sample/library/profiles/rk806-1.json" --sources "$run/sources"
+python $factory datasheet audit "$sample/library/profiles/rk3588.json" --sources "$run/sources" --out "$run/rk3588-evidence.json"
+python $factory datasheet audit "$sample/library/profiles/rk806-1.json" --sources "$run/sources" --out "$run/rk806-evidence.json"
 ```
 
-`board-rules.json` 用于记录待验证的实际端点和资料出处。按目标工程的真实位号、脚号和叠层确认，不能将 U1、C1 等直接用在另一板。原生规则通过嘉立创专业版官方编辑接口应用在目标工程目录，保存后读回。Git 基线、直接改版与提交见 [工程操作](../../skills/easyeda-project-factory/references/assembly.md)。
+`spec/board-rules.json` 用于记录待验证的实际端点和资料出处。按目标工程的真实位号、脚号和叠层确认，不能将 U1、C1 等直接用在另一板。正式目标工程的原位修改和 Git 基线见 [工程操作](../../skills/easyeda-project-factory/references/assembly.md)。
 
 严格小于 20 mil 的长度差需检查实布线路径，不能只看字段值。差分阻抗需要参考平面、叠层与板厂验证。去耦和热要求绑定目标器件和工况，没有可核对的数值时不猜。GND 直连例外只绑定目标焊盘及铜层，不影响其它 GND 焊盘。
 

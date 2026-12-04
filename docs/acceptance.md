@@ -1,6 +1,6 @@
 # 目标验收表
 
-在仓库根目录使用 Python 3.11 或更新版本。网表与 DFM 无额外依赖，CAD 用 `python -m pip install ".[cad]"` 安装可选依赖。下列轻量回归数据在 `tests/fixtures/`。正式工程见 [RK3588](../examples/rockchip-factory/README.md) 和 [STM32MP157](../examples/stm32mp157/README.md)。
+在仓库根目录使用 Python 3.11 或更新版本。网表与 DFM 无额外依赖，CAD 用 `python -m pip install ".[cad]"` 安装可选依赖。下列轻量回归数据在 `tests/fixtures/`。工程样例见 [RK3588](../examples/rockchip-factory/README.md) 和 [STM32MP157](../examples/stm32mp157/README.md)。
 
 | 验收场景 | 运行命令 | 预期结果 |
 | --- | --- | --- |

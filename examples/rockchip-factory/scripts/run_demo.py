@@ -8,8 +8,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-DIR=Path(__file__).resolve().parent
-PROJECT=DIR.parents[1]
+EXAMPLE=Path(__file__).resolve().parents[1]
+PROJECT=EXAMPLE.parents[1]
 sys.path.insert(0,str(PROJECT))
 
 from pcb_revcheck.factory.evidence import demand, json_read, json_write
@@ -49,7 +49,7 @@ def main():
                     dest.parent.mkdir(parents=True,exist_ok=True)
                     shutil.copy2(src,dest)
         env={**os.environ,"EASYEDATOOL_LIB":str(lib)}
-        proc=subprocess.run([exe,"gen",str(DIR/"board.toml"),"--out",str(tmp/"project"),"--no-drc","--no-pour"],
+        proc=subprocess.run([exe,"gen",str(EXAMPLE/"hardware"/"board.toml"),"--out",str(tmp/"project"),"--no-drc","--no-pour"],
                               env=env,capture_output=True,text=True,encoding="utf-8",check=False)
         demand(proc.returncode==0,proc.stdout+proc.stderr)
         seed=tmp/"project"
@@ -57,7 +57,7 @@ def main():
         count,updated=stamp_generated(index,"RK3588 与 RK806 建库工厂验证")
         demand(count==updated and count>1,"比赛图签未完整写入")
         verified=tmp/"with-rules"
-        result=apply(seed,verified,json_read(DIR/"board-rules.json"),exe)
+        result=apply(seed,verified,json_read(EXAMPLE/"spec"/"board-rules.json"),exe)
         invoke(exe,"check",verified,"--no-drc",logfile=verified/"factory-logs"/"project-check.log")
         json_write(verified/"validation.json",{"schematic_sheets":count,"units":units,"rules":result})
         demand(not output.exists() and not output.is_symlink(),"目标验证工程已存在")

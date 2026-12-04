@@ -3,8 +3,10 @@
 设 `$factory` 为本技能的 `scripts/eda_factory.py`。原件只读取，版次、来源、SHA-256 和确认范围列在证据中。
 
 ```powershell
-python $factory datasheet fetch examples/rockchip-factory/rk3588.json --sources parts/sources
-python $factory datasheet audit examples/rockchip-factory/rk3588.json --sources parts/sources --out evidence/rk3588.json
+$sample = 'examples/rockchip-factory'
+$run = "$sample/out/evidence"
+python $factory datasheet fetch "$sample/library/profiles/rk3588.json" --sources "$run/sources"
+python $factory datasheet audit "$sample/library/profiles/rk3588.json" --sources "$run/sources" --out "$run/rk3588-evidence.json"
 python $factory paper reference.pdf --pages 3,6-8 --out evidence/schematic
 python $factory land build reviewed-land-pattern.json --out evidence/footprint-dimensions.json
 python $factory netlist normalize reference.enet --out evidence/reference.json

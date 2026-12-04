@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-PROJECT=Path(__file__).resolve().parents[2]
+PROJECT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(PROJECT))
 from pcb_revcheck.factory.evidence import demand, json_read, json_write
 from pcb_revcheck.factory.library import invoke, safe_write, tool_path
