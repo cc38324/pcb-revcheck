@@ -85,7 +85,7 @@ class ReviewTests(unittest.TestCase):
                 read_pcb(project)
             self.assertEqual(read_pcb(project, "PCB1").nets, read_pcb(BEFORE).nets)
 
-    def test_same_ticket_uses_smaller_client_and_skips_library_documents(self):
+    def test_same_ticket_uses_larger_v3_client_and_skips_library_documents(self):
         src = (BEFORE / "pcb/PCB1.epcb2").read_text(encoding="utf-8")
         src += head("dem", "FOOTPRINT") + row("PAD_NET", 200, mapping_id(), {"padNet": "LIB"})
         src += head("z") + row("PAD_NET", 50, mapping_id(), {"padNet": "LARGER"})
@@ -93,7 +93,15 @@ class ReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             pcb = Path(temporary) / "Test.epcb2"
             pcb.write_text(src, encoding="utf-8")
-            self.assertEqual(read_pcb(pcb).nets[("R1", "2")], "SMALLER")
+            self.assertEqual(read_pcb(pcb).nets[("R1", "2")], "LARGER")
+
+    def test_later_kind_reusing_an_id_retires_the_previous_primitive(self):
+        src = (BEFORE / "pcb/PCB1.epcb2").read_text(encoding="utf-8")
+        src += row("ATTR", 200, mapping_id(), {"key": "Other"}).rstrip("|\n")
+        with tempfile.TemporaryDirectory() as temporary:
+            pcb = Path(temporary) / "Test.epcb2"
+            pcb.write_text(src, encoding="utf-8")
+            self.assertNotIn(("R1", "2"), read_pcb(pcb).nets)
 
     def test_deleted_assignment_is_not_revived_by_an_earlier_record(self):
         src = (BEFORE / "pcb/PCB1.epcb2").read_text(encoding="utf-8")
