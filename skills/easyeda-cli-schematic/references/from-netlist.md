@@ -36,3 +36,31 @@ python "$sch/scripts/preview_svg.py" out/fresh/MP157-Python --out out/fresh/view
 - MP157 的 USB-A `J2` 与保护器件 `U11` 的 D+、D− 应从两个符号相对的一侧接线，不从 J2 左侧折回穿过本体。不要通过改两个网络的名称、重绑引脚或把元件挪出功能组来规避检查。
 - 代码自测运行 `python -m unittest discover -s tests -p test_cli_schematic_layout.py -v`，无需 EDA 客户端。正式可编辑交付还需上面的 CLI 保存及重开验收。
 - 图库笔画和图上的电气线要区分。在 RK3588 中，电容的极板与颈线都是符号内的原生 `POLY`，不能写为画布导线的 `LINE`。官方 CLI 调用 `getCurrentRenderedAreaImage`，确认嘉立创实际看到极板、连线以及按回路分组的阻容。
+
+## 一套工程内的多个原理图
+
+`circuit_input.py`、`preview_svg.py` 和 `native.py --verify-only` 接受 `--schematic`，值可为原理图名或 UUID。未指定且存在多套原理图时拒绝猜测。对照图可以用 `--baseline-schematic` 指定不同的原理图名。参考网表必须从目标原理图导出。不同板的文件分别指定输出目录，防止同名的 P01 预览互相覆盖。
+
+```powershell
+python scripts/preview_svg.py <工程目录> --schematic Main --out <主板预览目录>
+python scripts/native.py <计划.json> --circuit <电路.json> --out <原工程目录> --verify-only --schematic Main --erc --audit-dir <本次检查目录>
+```
+
+独立验收时，计划中同一位号的多单元须在同一原理图内。多板共用计划时，图页名称和器件位号应跨板唯一。不同板复用页名或位号时，各提供本板的计划和清单。编辑器准备检查使用整个工程的页数，连接关系只核对本板。不要把 `ok` 直接用于放行制造，另看 `native_erc.passed`。保存后核对 `label_size_match`，发现不同步时查 `wrong_label_sizes`。
+
+## 同页并排的功能块
+
+保留 `groups` 和 `new_page` 分页规则。可在规则根级增加以下字段。每页一个对象，`rows` 中每行按从左到右列出组 ID。每个非空组恰好用一次。可选的 `widths` 和 `top` 使用原理图坐标单位。未启用 `page_rows` 时沿用自动分页。
+
+```json
+{
+  "page_rows": [
+    {"rows":[["input","clamp"],["regulator"]],"widths":{"input":740,"clamp":680}},
+    {"rows":[["control"]],"top":25}
+  ]
+}
+```
+
+指定排版仍会复核器件边界、接点和导线。放不下时调整列宽或拆页，不缩小符号或改变接线。
+
+对于网名无法自动识别的电源，可在该组添加 `"supply_nets": ["LOGIC_A", "PANEL_IN"]`。名称必须匹配本组实际网络，不能包含地。仅将尚未归属的、同电源同地的去耦电容并联，使用原生电源和地标记。这个选项不能用来合并两个电源或跨板共享网络。

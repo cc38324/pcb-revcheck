@@ -30,12 +30,12 @@ def compact(obj): return json.dumps(obj,ensure_ascii=False,separators=(",",":"))
 
 
 class PageSource:
-    def __init__(self,uid,title,schematic,ts):
+    def __init__(self,uid,title,schematic,ts,*,z_index=1):
         self.lines=[]
         self.ticket=0
         self.put("DOCHEAD",None,{"docType":"SCH_PAGE","client":uid,"uuid":uid,
                  "version":str(ts),"updateTime":ts,"editVersion":"4.1.69","user":{}})
-        self.put("META","META",{"title":title,"schematic":schematic,"source":"","zIndex":1})
+        self.put("META","META",{"title":title,"schematic":schematic,"source":"","zIndex":z_index})
 
     def put(self,kind,id_,data):
         self.ticket+=1
@@ -295,8 +295,8 @@ for(const [id,p] of map) {
       if(label.getState_Value()!==p.net) opts.value=p.net;
       if(p.label) {
          [opts.x,opts.y]=p.label;
-         // In 4.1.69 the attribute API multiplies this field by 100 on disk.
-         opts.fontSize=p.size/100;
+         // The caller converts document size to the editor API units.
+         opts.fontSize=p.size;
          opts.valueVisible=true;
          opts.rotation=p.rotation;
          opts.alignMode=6; // center-bottom on the wire
@@ -388,7 +388,14 @@ def saved_drawing(pg,path):
             segment=tuple(sorted((a,z)))
             actual.setdefault(net,set()).add(segment)
             native_groups.setdefault(net,{}).setdefault(wid,set()).add(segment)
-    named=sum(k=='ATTR' and b.get('key')=='NET' and b.get('valueVisible') is True for k,_,b in rows)
+    visible=[b for k,_,b in rows if k=='ATTR' and b.get('key')=='NET' and b.get('valueVisible') is True]
+    named=len(visible)
+    sizes={}
+    for wire in pg['wires']:
+        if wire.get('label') is not None and 'size' in wire:
+            sizes.setdefault(wire['net'],set()).add(wire['size'])
+    wrong_sizes=[(b.get('value'),b.get('fontSize')) for b in visible
+                 if b.get('value') in sizes and b.get('fontSize') not in sizes[b.get('value')]]
     def intervals(lines):
         dims={}
         for a,b in lines:
@@ -449,7 +456,7 @@ def saved_drawing(pg,path):
             'local_circuits_match':not disconnected,'local_circuit_differences':disconnected,
             'symbol_clearance_match':not through,'wires_through_symbols':through,
             'flags_match':expected_flags==actual_flags,'power_flags':sum(actual_flags.values()),
-            'visible_net_labels':named,'native_wires':sum(k=='WIRE' for k,_,_ in rows)}
+            'visible_net_labels':named,'label_size_match':not wrong_sizes,'wrong_label_sizes':wrong_sizes,'native_wires':sum(k=='WIRE' for k,_,_ in rows)}
 
 
 def planned_inventory(plan,data):
@@ -461,7 +468,7 @@ def planned_inventory(plan,data):
 
 
 def drawing_ok(p):
-    return all(p[k] for k in ('wire_shapes_match','flags_match','local_circuits_match','symbol_clearance_match'))
+    return p.get('label_size_match',True) and all(p[k] for k in ('wire_shapes_match','flags_match','local_circuits_match','symbol_clearance_match'))
 
 
 def unfinished_pages(plan,data,docs,contest_title):
@@ -484,8 +491,40 @@ def unfinished_pages(plan,data,docs,contest_title):
     return result
 
 
-def verify_project(plan,data,index,bridge,report,*,contest_title=None,erc=False):
-    docs=pages(index)
+def select_schematic(plan, data, docs):
+    """Project a combined layout onto one schematic, preserving its native page order."""
+    titles = [t for t, _, _ in docs]
+    by_name = {pg["name"]: pg for pg in plan["pages"]}
+    if len(by_name) != len(plan["pages"]) or len(set(titles)) != len(titles):
+        raise ValueError("ambiguous page names, use one plan per schematic")
+    missing = set(titles) - by_name.keys()
+    if missing:
+        raise ValueError(f"missing pages in plan: {sorted(missing)}")
+    chosen = [by_name[t] for t in titles]
+    def refs(group):
+        return {u["ref"] for pg in group for b in pg["blocks"] for u in b["units"]}
+    used = refs(chosen)
+    rest = refs(pg for pg in plan["pages"] if pg["name"] not in titles)
+    if used & rest:
+        raise ValueError(f"shared designators across schematics: {sorted(used & rest)}")
+    all_refs = [p["ref"] for p in data["parts"]]
+    if len(set(all_refs)) != len(all_refs) or set(all_refs) != used | rest:
+        raise ValueError("circuit and plan designators differ")
+    parts = [p for p in data["parts"] if p["ref"] in used]
+    subset = dict(plan, pages=chosen, parts=len(parts),
+                  connected_pins=sum(len(p["nets"]) for p in parts))
+    for field in ("local_wires", "visible_labels", "power_flags"):
+        subset[field] = sum(pg.get(field, 0) for pg in chosen)
+    return subset, dict(data, parts=parts)
+
+
+def verify_project(plan,data,index,bridge,report,*,contest_title=None,erc=False,schematic=None):
+    docs=pages(index,schematic)
+    total_pages=len(read_json(index)["profile"]["sheets"])
+    if schematic is not None:
+        plan,data=select_schematic(plan,data,docs)
+        report.update(schematic=schematic,parts=plan["parts"],pins=plan["connected_pins"])
+    report["project_page_count"]=total_pages
     report['pages']=[]
     for pg,(title,_,file) in zip(plan['pages'],docs,strict=True):
         if title!=pg['name']:raise ValueError(f'wrong saved page: {title}, expected {pg["name"]}')
@@ -496,7 +535,7 @@ def verify_project(plan,data,index,bridge,report,*,contest_title=None,erc=False)
             result["contest_title_match"]=set(contest_lines(contest_title))<=found
         report['pages'].append(result)
     with bridge.session(index):
-        ctx=bridge.open_page(docs[0][1],len(docs))
+        ctx=bridge.open_page(docs[0][1],total_pages)
         report['editor']=ctx['version']
         actual=bridge.on(ctx,docs[0][1],NETLIST)
         if erc:
@@ -528,6 +567,11 @@ def contest_lines(name):
     return ["项目名称 "+name,"嘉立创AI驱动硬件开发","工具生态热身赛。参赛人 陈晶"]
 
 
+def attribute_size(size,version):
+    """4.1.69 multiplies NET attribute font sizes by 100. 4.1.128 takes document units."""
+    return size if str(version).split("-")[0]=="4.1.128" else size/100
+
+
 def paint_schematic_page(pg,bridge,ctx,uuid,page_count,paper,project,contest_title):
     """Draw the wires, flags and annotations through the official editor CLI."""
     simple=wires_input(pg)
@@ -547,7 +591,7 @@ def paint_schematic_page(pg,bridge,ctx,uuid,page_count,paper,project,contest_tit
     for id_,w in canonical.items():
         show=w.get("label")
         display.append(dict(id=id_,net=w["net"],label=[show[0],h-show[1]] if show else None,
-                            rotation=w["rotation"],size=w["size"]))
+                            rotation=w["rotation"],size=attribute_size(w["size"],ctx["version"])))
     for i in range(0,len(display),44):
         bridge.on(ctx,uuid,STYLE,{"styles":display[i:i+44]})
     flags=[{'kind':w['flag']['kind'],'net':w['net'],'x':w['flag']['at'][0],'y':h-w['flag']['at'][1]}
@@ -618,8 +662,10 @@ def main():
     p.add_argument("--audit-dir",type=Path,help="单独保存给定此次运行的 CLI 验收目录")
     p.add_argument("--contest-title",help="为每页生成并验证比赛图签的实际项目名称")
     p.add_argument("--erc",action="store_true",help="同时记录官方客户端 ERC 能力及结果")
+    p.add_argument("--schematic",help="仅验收指定原理图，按原理图名称或 UUID 选择")
     p.add_argument("--verify-only",action="store_true",help="重开已有的 --out 工程验收，不重新画图")
     a=p.parse_args()
+    if a.schematic and not a.verify_only:p.error("--schematic requires --verify-only")
     if not a.verify_only and a.catalog is None:p.error("画图需要 --catalog")
     exe=shutil.which(a.cli)
     if not exe:p.error("找不到 lceda-pro")
@@ -634,7 +680,7 @@ def main():
             if a.audit_dir:log.mkdir(parents=True,exist_ok=False)
             out={'ok':False,'parts':plan['parts'],'pins':plan['connected_pins']}
             try:
-                verify_project(plan,data,index,Bridge(exe,log),out,contest_title=a.contest_title,erc=a.erc)
+                verify_project(plan,data,index,Bridge(exe,log),out,contest_title=a.contest_title,erc=a.erc,schematic=a.schematic)
             finally:
                 json_write(log/'verification.json',out)
                 print(f"验收报告 {log/'verification.json'}")

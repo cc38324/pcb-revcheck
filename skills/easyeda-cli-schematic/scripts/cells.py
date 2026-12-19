@@ -144,13 +144,17 @@ def cap_bank(items, net, side, measure):
     return Cell(units,wires,'decoupling'),upper_paths,[pin_key(u,p) for u,p in zip(units,upper)],power
 
 
-def free_bank(items,net,measure):
+def free_bank(items,net,measure,*,supply=False):
     cell,paths,pins,power=cap_bank(items,net,1,measure)
-    label=None if power else (items[0][0]['pins'][0]['size']*4,0)
+    power=power or supply
+    label=None
     if not power:
         paths[0].insert(0,(-max(25,len(net)*5),0))
         label=(0,0)
-    cell.wires.insert(0,route(net,pins,paths,label=label,flag=(0,0) if power else None))
+    upper=route(net,pins,paths,label=label,flag=(0,0) if power else None)
+    if supply:
+        upper['flag']['kind']='Power'
+    cell.wires.insert(0,upper)
     return cell
 
 
@@ -380,7 +384,7 @@ def aligned_bus(left,right,nets):
     return Cell(units,wires,'aligned-bus')
 
 
-def assemble(units, global_pins, measure, limits):
+def assemble(units, global_pins, measure, limits, *, supply_nets=()):
     """Infer attachment from unique local pin ownership, never from old XY positions."""
     counts={net:len(pins) for net,pins in global_pins.items()}
     units=sorted(units,key=lambda q:(q['ref'],q['unit']))
@@ -462,13 +466,13 @@ def assemble(units, global_pins, measure, limits):
         if u['id'] in accepted or u['id'] not in linear_ids or not is_cap(u): continue
         if sum(p['net'] in GROUND for p in u['pins'])!=1: continue
         a,b=sorted(u['pins'],key=lambda p:p['net'] in GROUND)
-        if flag_kind(a['net'])=='Power' or any(fn in a['net'] for fn in ('_1V8','_3V3','_5V')):
+        if a['net'] in supply_nets or flag_kind(a['net'])=='Power' or any(fn in a['net'] for fn in ('_1V8','_3V3','_5V')):
             banks[a['net'],b['net']].append((u,a['pin']))
     for (net,_),parts in sorted(banks.items()):
-        if len(parts)<2: continue
+        if len(parts)<2 and net not in supply_nets: continue
         for i in range(0,len(parts),6):
-            if len(parts[i:i+6])<2: continue
-            cell=free_bank(parts[i:i+6],net,measure)
+            if len(parts[i:i+6])<2 and net not in supply_nets: continue
+            cell=free_bank(parts[i:i+6],net,measure,supply=net in supply_nets)
             if cell.box.w<=limits[0] and cell.box.h<=limits[1]:
                 cells.append(cell)
                 accepted.update(p['id'] for p in cell.units)

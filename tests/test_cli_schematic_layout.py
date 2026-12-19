@@ -69,6 +69,98 @@ class IndependentSchematicTests(unittest.TestCase):
         self.data = circuit(part("R1", {"2": "Signal_a"}, ("1",)), part("R2", {"1": "Signal_a"}))
         self.rules = {"paper": "A4", "groups": [{"id": "signal", "title": "Test stage", "anchors": ["R1"]}]}
 
+    def test_explicit_rows_repack_groups_without_altering_other_plans(self):
+        rules = {"paper":"A4", "groups":[
+            {"id":"a","title":"A","anchors":["R1"]},
+            {"id":"b","title":"B","anchors":["R2"]}]}
+        baseline = plan(self.data, self.catalog, rules)
+        cfg = {"rows":[["b","a"]],"widths":{"b":400}}
+        result = plan(self.data,self.catalog,dict(rules,page_rows=[cfg]))
+        a,b = result["pages"][0]["blocks"]
+        self.assertLess(b["frame"][2],a["frame"][0])
+        self.assertEqual(b["frame"][1],a["frame"][1])
+        self.assertEqual(plan(self.data,self.catalog,rules),baseline)
+        audit_routes(result["pages"][0])
+        for bad in [[{"rows":[["a"]]}],[{"rows":[["a","b","b"]]}],
+                    [dict(cfg,widths={"b":2})],[cfg,cfg],[dict(cfg,top=810)]]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                plan(self.data,self.catalog,dict(rules,page_rows=bad))
+
+    def test_schematic_selection_and_total_editor_page_count(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+        from native import select_schematic, verify_project
+        p=plan(self.data,self.catalog,self.rules)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            index=write_seed(root/p["project"],p,self.catalog)
+            saved=pages(index)
+            title,uid,path=saved[0]
+            obj=json.loads(index.read_text(encoding="utf8"))
+            profile=obj["profile"]
+            profile["schematics"]["other"]={"name":"Second"}
+            profile["sheets"]["new"]={"uuid":"new","title":"P02","schematic_uuid":"other"}
+            index.write_text(json.dumps(obj),encoding="utf8")
+            with self.assertRaises(ValueError):
+                pages(index)
+            self.assertEqual(pages(index,"Schematic1"),saved)
+            self.assertEqual(pages(index,"other")[0][0],"P02")
+            other={"name":"P02","blocks":[{"units":[{"ref":"R3"}]}]}
+            combined=dict(p,pages=p["pages"]+[other])
+            data=dict(self.data,parts=self.data["parts"]+[part("R3",{"1":"Signal_a"})])
+            reduced,local=select_schematic(combined,data,saved)
+            self.assertEqual(reduced["connected_pins"],2)
+            self.assertEqual(local["parts"],self.data["parts"])
+            client=Mock(where=root)
+            client.session.return_value=nullcontext()
+            client.open_page.return_value={"version":"4.1.128"}
+            client.on.return_value={"parts":["R1","R2"],"pins":[["R1","2","Signal_a"],["R2","1","Signal_a"]]}
+            report={}
+            verify_project(combined,data,index,client,report,schematic="Schematic1")
+            client.open_page.assert_called_once_with(uid,2)
+            self.assertTrue(report["exact_pin_net_match"])
+            self.assertEqual(report["parts"],2)
+            self.assertEqual(report["project_page_count"],2)
+            self.assertEqual(len(report["pages"]),1)
+            for invalid in [dict(other,name="P01"),dict(other,blocks=[{"units":[{"ref":"R1"}]}])]:
+                with self.assertRaises(ValueError):
+                    select_schematic(dict(p,pages=p["pages"]+[invalid]),data,saved)
+
+    def test_wire_font_units_and_saved_size(self):
+        from native import attribute_size, drawing_ok
+        self.assertEqual(attribute_size(7,"4.1.69"),.07)
+        self.assertEqual(attribute_size(7,"4.1.128"),7)
+        p=plan(self.data,self.catalog,self.rules)
+        with tempfile.TemporaryDirectory() as d:
+            index=write_seed(Path(d)/p["project"],p,self.catalog)
+            _,_,file=pages(index)[0]
+            pg=copy.deepcopy(p["pages"][0])
+            pg["wires"][0].update(label=[10,10],size=7)
+            rows=file.read_text(encoding="utf8").splitlines()
+            rows.insert(2,compact({"type":"ATTR","id":"small","ticket":999})+"||"+
+                        compact({"key":"NET","parentId":"w","value":pg["wires"][0]["net"],
+                                 "fontSize":.07,"valueVisible":True})+"|")
+            file.write_text("\n".join(rows)+"\n",encoding="utf8")
+            actual=saved_drawing(pg,file)
+            self.assertFalse(actual["label_size_match"])
+            self.assertFalse(drawing_ok(actual))
+
+    def test_custom_supply_is_only_grouped_when_requested(self):
+        inp=circuit(part("C1",{"1":"LOGIC_A","2":"GND"}),
+                    part("C2",{"1":"GND","2":"LOGIC_A"}))
+        stage={"id":"panel","title":"Bypass","anchors":["C1"],"members":["C2"]}
+        def draw(**kw):
+            return plan(inp,self.catalog,{"groups":[dict(stage,**kw)]})["pages"][0]
+        self.assertFalse(any(w.get("flag") for w in draw()["wires"] if w["net"]=="LOGIC_A"))
+        page=draw(supply_nets=["LOGIC_A"])
+        audit_routes(page)
+        rail,=[w for w in page["wires"] if w["net"]=="LOGIC_A"]
+        self.assertEqual(rail["flag"]["kind"], "Power")
+        self.assertEqual(set(map(tuple,rail["pin_ids"])),{("C1","1"),("C2","2")})
+        for bad in (["GND"],["UNKNOWN"],"LOGIC_A"):
+            with self.assertRaises(ValueError):
+                draw(supply_nets=bad)
+
     def test_deterministic_orthogonal_block_route(self):
         p = plan(self.data, self.catalog, self.rules)
         self.data["parts"].reverse()

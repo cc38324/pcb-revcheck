@@ -293,17 +293,20 @@ def net_intervals(file):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("project",type=Path)
+    p.add_argument("--schematic",help="选择原理图名称或 UUID")
+    p.add_argument("--baseline-schematic",help="选择参考工程的原理图，默认沿用 --schematic")
     p.add_argument("--baseline",type=Path)
     p.add_argument("--out",type=Path,required=True)
     q=p.parse_args()
+    if q.baseline_schematic and not q.baseline:p.error("--baseline-schematic requires --baseline")
     out=q.out
     out.mkdir(parents=True,exist_ok=True)
     t=time.perf_counter()
     index=project_index(q.project)
     result=[]
-    before=pages(project_index(q.baseline)) if q.baseline else []
+    before=pages(project_index(q.baseline),q.baseline_schematic or q.schematic) if q.baseline else []
     lookup={n:(i,f) for n,i,f in before}
-    actual=pages(index)
+    actual=pages(index,q.schematic)
     for n,(_,_,f) in enumerate(actual,1):
         r=render(f,f.stem,index.stem,out/f"cli-{n:02}.svg",n,len(actual))
         if f.stem in lookup:
@@ -312,6 +315,7 @@ def main():
             r["wire_coverage_equal_ignoring_case"]=net_intervals(path)==net_intervals(f)
         result.append(r)
     report={"seconds":round(time.perf_counter()-t,3),"pages":result}
+    if q.schematic:report["schematic"]=q.schematic
     json_write(out/"svg-report.json",report)
     heading="原理图分页对照" if q.baseline else "原理图离线预览"
     html=f'<!doctype html><meta charset="utf-8"><title>{heading}</title>'

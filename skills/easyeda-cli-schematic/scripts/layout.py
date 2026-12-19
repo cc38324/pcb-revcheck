@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 
 from circuit_input import read_json, symbol_pins
-from cells import assemble
+from cells import GROUND, assemble
 from geometry import (Rect, blockers, bounds, intersects, move_unit, move_wire, obstruction, paths,
                       plus, round_up, segments, simple_path)
 from read_eda import json_write
@@ -75,7 +75,7 @@ def functional_groups(parts,spec):
         for net in set(p["nets"].values()):
             net_refs[net].add(p["ref"])
     for g in spec:
-        checked_keys(g,("id","title","anchors","members","unit_members","net_patterns","new_page","note"),"functional group")
+        checked_keys(g,("id","title","anchors","members","unit_members","net_patterns","new_page","note","supply_nets"),"functional group")
         key=g["id"]
         anchors=g.get("anchors",[])
         domain=g.get("net_patterns",[])
@@ -257,13 +257,66 @@ def stitch(page,counts,opt):
     page["power_flags"]=sum("flag" in w for w in page["wires"])
 
 
+def pack_function_rows(page, spec, opt):
+    """Position complete groups in named rows. Never split or discard a circuit."""
+    checked_keys(spec, ("rows", "widths", "top"), "sheet rows")
+    rows=spec.get("rows")
+    if not isinstance(rows,list) or not rows or not all(isinstance(row,list) and row for row in rows):
+        raise ValueError(f"{page['name']}: expected nonempty rows of group IDs")
+    groups={b["group"]:b for b in page["blocks"]}
+    keys=[key for row in rows for key in row]
+    if len(groups)!=len(page["blocks"]) or len(keys)!=len(set(keys)) or set(keys)!=set(groups):
+        raise ValueError(f"{page['name']}: list each function group exactly once")
+    widths=spec.get("widths",{})
+    checked_keys(widths,groups,"column widths")
+    gap=opt["grid"]
+    margin=round_up(opt["margin"],gap)
+    top=spec.get("top",margin)
+    if any(not isinstance(n,(int,float)) or not math.isfinite(n) or n<=0 for n in [top,*widths.values()]):
+        raise ValueError("row and column dimensions must be positive")
+    for row in rows:
+        left=margin
+        bottom=top
+        for key in row:
+            block=groups[key]
+            limit=widths.get(key,page["width"]-left-margin)
+            x,y,height=left+15,top+30,0
+            cells=[]
+            offsets={}
+            right=left
+            for ids,box,ws,mode in block["_cells"]:
+                rect=Rect(*box)
+                if x>left+15 and x+rect.w>left+limit-10:
+                    x,y,height=left+15,y+height+10,0
+                shift=tuple(round(value/gap)*gap for value in (x-rect.x,y-rect.y))
+                cells.append((ids,rect.at(shift).arr(),[move_wire(w,shift) for w in ws],mode))
+                offsets.update((tag,shift) for tag in ids)
+                x+=round_up(math.floor(rect.w),gap)+10
+                right=max(right,x)
+                height=max(height,round_up(math.floor(rect.h),gap))
+            block["units"]=[move_unit(u,offsets[u["id"]]) for u in block["units"]]
+            block["_cells"]=cells
+            edge=y+height+10
+            if right>min(left+limit,page["width"]-8) or edge>page["height"]-8:
+                raise ValueError(f"{page['name']}: block {key} exceeds row width or paper")
+            if right>page["width"]-445 and edge>page["height"]-104:
+                raise ValueError(f"{page['name']}: block {key} overlaps title panel")
+            block["frame"]=[left,top,right,edge]
+            left=right+15
+            bottom=max(bottom,edge)
+        top=bottom+10
+
+
 def plan(data,catalog,rules):
     validate(data,catalog)
-    checked_keys(rules,("paper","groups","margin","grid","clearance","gap","stub","label_size","local_limit"),"layout rules")
+    checked_keys(rules,("paper","groups","margin","grid","clearance","gap","stub","label_size","local_limit","page_rows"),"layout rules")
     opt={"paper":"A3","margin":28,"grid":5,"clearance":10,"gap":12,"stub":28,"label_size":7,"local_limit":250,**rules}
     if opt["paper"] not in PAPER:
         raise ValueError("paper must be A3 or A4")
     w,h=PAPER[opt["paper"]]
+    row_specs=opt.get("page_rows")
+    if row_specs is not None and (not isinstance(row_specs,list) or not row_specs):
+        raise ValueError("page_rows must describe each page separated by new_page")
     if any(not isinstance(opt[k],(int,float)) or not math.isfinite(opt[k]) or opt[k]<=0
            for k in ("margin","grid","clearance","gap","stub","label_size","local_limit")):
         raise ValueError("layout spacing must be positive and finite")
@@ -315,10 +368,15 @@ def plan(data,catalog,rules):
             page=new()
             y=m
         rows=[]
-        max_h=h-m-159
+        max_h=h-m-(50 if row_specs else 159)
         # A cell must still fit after reserving whole grid units on the sheet.
         grid=opt["grid"]
-        pieces=assemble(grouped[key],global_pins,measure,(math.floor(usable/grid)*grid,math.floor(max_h/grid)*grid))
+        supplies=group_opts.get(key,{}).get("supply_nets",[])
+        nets={p["net"] for u in grouped[key] for p in u["pins"] if p["net"]}
+        if not isinstance(supplies,list) or any(not isinstance(n,str) or n not in nets or n in GROUND for n in supplies):
+            raise ValueError(f"{key}: supply_nets must name non-ground networks in this group")
+        pieces=assemble(grouped[key],global_pins,measure,(math.floor(usable/grid)*grid,math.floor(max_h/grid)*grid),
+                        supply_nets=supplies)
         pieces=[(c.box,c) for c in pieces]
         for box,c in sorted(pieces,key=lambda a:(-a[0].h,-a[0].w,a[1].units[0]["id"])):
             ww,hh=round_up(box.w,opt["grid"]),round_up(box.h,opt["grid"])
@@ -332,7 +390,7 @@ def plan(data,catalog,rules):
             else: rows.append([[(box,c,ww)],ww,hh])
         pos=0
         while pos<len(rows):
-            if y+42+rows[pos][2]>h-109:
+            if not row_specs and y+42+rows[pos][2]>h-109:
                 page=new()
                 y=m
             block={"group":key,"title":title+("（续）" if pos else ""),"units":[],"_cells":[],"circuits":[]}
@@ -343,7 +401,7 @@ def plan(data,catalog,rules):
             used_w=0
             while pos<len(rows):
                 row,width,height=rows[pos]
-                if y+height+12>h-109:break
+                if not row_specs and y+height+12>h-109:break
                 x=m+12
                 for box,c,ww in row:
                     p=(round_up(x-box.x,opt["grid"]),round_up(y-box.y,opt["grid"]))
@@ -360,6 +418,11 @@ def plan(data,catalog,rules):
             block["frame"]=[m,start,min(w-m,max(m+200,used_w+8)),y-opt["gap"]+9]
             page["blocks"].append(block)
             y+=14
+    if row_specs:
+        if len(pages)!=len(row_specs):
+            raise ValueError("page_rows count differs from the number of planned sheets")
+        for page,spec in zip(pages,row_specs):
+            pack_function_rows(page,spec,opt)
     all_pins={}
     for page in pages:
         stitch(page,networks,opt)
@@ -370,7 +433,7 @@ def plan(data,catalog,rules):
                     raise ValueError(f"{page['name']}: overlapping symbol reservations: {left}, {right}")
         for block in page["blocks"]:
             enclosure=Rect(*block["frame"])
-            if enclosure.r>w-m+1 or enclosure.d>h-80:
+            if enclosure.r>w-m+1 or enclosure.d>h-(m if row_specs and enclosure.r<=w-445 else 80):
                 raise ValueError(f"{page['name']}: outside the drawing area")
             for u in block["units"]:
                 box=Rect(*u["ink"])

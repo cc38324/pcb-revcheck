@@ -55,7 +55,7 @@ def symbol_pins(rows, unit):
     return found
 
 
-def extract(project, exported, name):
+def extract(project, exported, name, *, schematic=None):
     index = project_index(project)
     notes = native_inventory(read_json(exported))
     expected = {str(x) for x in notes["parts"]}
@@ -64,7 +64,7 @@ def extract(project, exported, name):
         raise ValueError("native netlist has no parts or repeated designators")
     defs, parts = {}, {}
     explicit_nc = set()
-    for _, _, p in pages(index):
+    for _, _, p in pages(index, schematic):
         docs = documents(p)
         for u, (k, rows) in docs.items():
             if k in ("SYMBOL", "DEVICE", "FOOTPRINT"):
@@ -123,11 +123,12 @@ def extract(project, exported, name):
 def main():
     p = argparse.ArgumentParser(description="提取接线、器件身份和库定义，不传出旧图页、摆放或导线几何")
     p.add_argument("project", type=Path)
+    p.add_argument("--schematic", help="多原理图工程指定原理图名称或 UUID，网表须来自同一原理图")
     p.add_argument("--native-netlist", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--name", required=True)
     a = p.parse_args()
-    data, lib = extract(a.project, a.native_netlist, a.name)
+    data, lib = extract(a.project, a.native_netlist, a.name, schematic=a.schematic)
     a.out.mkdir(parents=True, exist_ok=False)
     json_write(a.out/"circuit.json", data)
     json_write(a.out/"catalog.json", lib)
