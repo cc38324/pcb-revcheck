@@ -19,3 +19,6 @@ pcb-revcheck = "pcb_revcheck.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["pcb_revcheck*"]
+
+[tool.setuptools.package-data]
+pcb_revcheck = ["grid_router.rs"]
