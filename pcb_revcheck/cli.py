@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> int:
         from .cad_cli import main as cad_main
 
         return cad_main(argv[1:])
+    if argv[:1] == ["placement"]:
+        return _placement(argv[1:])
     if argv[:1] == ["dfm"]:
         return _dfm(argv[1:])
     if argv[:1] == ["factory"]:
@@ -86,6 +88,37 @@ def _compare(argv: list[str]) -> int:
             _print_dfm(dfm)
         print("验收通过" if passed else "验收未通过")
     return 0 if passed else 1
+
+
+def _placement(argv: list[str]) -> int:
+    from .board import read_geometry
+    from .placement import Pair, measure_pairs
+
+    parser = argparse.ArgumentParser(prog="pcb-revcheck placement", description="检查同网焊盘中心距")
+    parser.add_argument("pcb", type=Path, help=".eprj3、工程目录或 .epcb2")
+    parser.add_argument("--board")
+    parser.add_argument("--rules", required=True, type=Path, help="焊盘对与距离上限 JSON 数组")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        raw = json.loads(args.rules.read_text(encoding="utf-8-sig"))
+        if not isinstance(raw, list) or any(not isinstance(r, dict) for r in raw):
+            raise ValueError("规则必须为对象数组")
+        rules = [Pair(**r) for r in raw]
+        board = read_geometry(args.pcb, args.board)
+        rows = measure_pairs(board, rules)
+    except (InputError, OSError, ValueError, TypeError, OverflowError) as exc:
+        print(f"无法检查布局距离：{exc}", file=sys.stderr)
+        return 2
+    ok = all(row["passed"] for row in rows)
+    if args.json:
+        print(json.dumps(dict(pcb=board.name, passed=ok, pairs=rows), indent=2))
+    else:
+        for row in rows:
+            tag = "通过" if row["passed"] else "超限"
+            print(f"[{tag}] {row['source']} ↔ {row['target']}  {row['net']}  "
+                  f"{row['distance_mm']:.3f} mm，上限 {row['max_mm']:g} mm")
+    return 0 if ok else 1
 
 
 def _dfm(argv: list[str]) -> int:
