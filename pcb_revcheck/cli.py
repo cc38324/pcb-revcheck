@@ -13,6 +13,15 @@ from .review import Change, compare, read_expected
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["model-fetch"]:
+        from .model_fetch import main as model_main
+
+        return model_main(argv[1:])
+    if argv[:1] == ["assembly3d"]:
+        from .assembly3d import main as assembly_main
+
+        assembly_main(argv[1:])
+        return 0
     if argv[:1] == ["cad"]:
         from .cad_cli import main as cad_main
 
@@ -37,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
 def _compare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化",
-        epilog="其他命令：dfm（制造检查）、cad（CAD 查图）、factory（锁定资料建库和规则）、workbench（多工程工厂）",
+        epilog="其他命令：dfm（制造检查）、cad（CAD 查图）、model-fetch（供应商 STEP）、assembly3d（板级三维装配）、factory（锁定资料建库和规则）、workbench（多工程工厂）",
     )
     parser.add_argument("before", type=Path, help="基线 .eprj3、工程目录或 .epcb2")
     parser.add_argument("after", type=Path, help="新版 .eprj3、工程目录或 .epcb2")

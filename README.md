@@ -1,6 +1,6 @@
 # pcb-revcheck · PCB 改版验收
 
-离线核对嘉立创 EDA 专业版 PCB 的改版网表和制造约束。比较与制造检查仅使用 Python 标准库，不需要启动 EDA。另有统一 Skill 将参考工程、原理图生成、建库、改版和仿真串起来。
+离线核对嘉立创 EDA 专业版 PCB 的改版网表和制造约束。比较与制造检查仅使用 Python 标准库，不需要启动 EDA。已有工程可增量修改原生器件和铜，按料号拉取供应商 STEP，并从保存的板框、孔位和上下板面生成装配模型。[增量改板与三维装配 Skill](skills/easyeda-pcb-assembly/SKILL.md)
 
 ## 嘉立创多工程工厂
 

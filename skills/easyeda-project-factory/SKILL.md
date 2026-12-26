@@ -16,6 +16,8 @@ description: 在嘉立创 EDA 专业版创建 Git 管理的原生工程，在原
 
 ## 按任务选择流程
 
+- **现有 PCB 增量落板与实物模型** → [增量改板与三维装配](../easyeda-pcb-assembly/SKILL.md)。从供应商公共库取得对应 STEP，按实际板面配准，从保存的 PCB 生成装配文件并重新读回。
+
 - **新建、改版、模块复用** → [Git、工程计划、原位改版](references/assembly.md)。按电源、接口、控制和外围分块。PDF 或图像重建的端点、库和不确定项单独记录。现有原理图用官方 API 编辑，复用铜前核对实际网络和叠层。
 - **DFM、DXF/DWG、仿真** → [制造、机械和仿真](references/checks.md)。GND 十字热隔离按实际铺铜检查，直连例外精确绑定位号、脚号、网、层和依据。DIP 脚到贴片外廓按 5 mm 门槛检查。板边和金属化、非金属化安装孔在原目录导入。
 - **Gerber、BOM、贴片坐标和制造包** → [制造资料清洁打包](references/release.md)。用 `project-release` 从干净的主分支 HEAD 打包。先整目录清除旧 `out/release/` 再重导，禁止混用旧文件。每个可单独交付的文件名带同一个完整 Git hash。只交付已经读回核验的新包。
