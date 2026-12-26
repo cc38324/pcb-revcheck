@@ -33,5 +33,6 @@ class AssemblyTests(unittest.TestCase):
             self.assertAlmostEqual(value,expected)
         scene = cq.Assembly(name="review")
         scene.add(local, name="U1", loc=part)
+        scene.add(local, name="U2", loc=placement((37,-19),90,2,1.6))
         with TemporaryDirectory() as d:
-            self.assertEqual(export_verified(scene,Path(d)/"review.step"),1)
+            self.assertEqual(export_verified(scene,Path(d)/"review.step"),2)

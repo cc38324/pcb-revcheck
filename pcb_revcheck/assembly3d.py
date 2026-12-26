@@ -119,6 +119,16 @@ def export_verified(scene, path):
         actual = {name: (shape, loc) for shape, name, loc, _ in opened}
         if expected.keys() != actual.keys():
             raise ValueError(f"STEP occurrences differ: {sorted(expected.keys() ^ actual.keys())}")
+        measurements = {}
+        def measure(shape, loc):
+            origin, angles = loc.toTuple()
+            key = shape, angles
+            if key not in measurements:
+                bounds = _bounds(shape.moved(loc))
+                # Translation is checked per occurrence below. Removing it lets
+                # identical rotated resistor/IC shapes share an exact B-rep measurement.
+                measurements[key] = (len(shape.Solids()),tuple(v-origin[i%3] for i,v in enumerate(bounds)))
+            return measurements[key]
         for name, (shape, loc) in expected.items():
             other, otherloc = actual[name]
             # Three points distinguish a wrong rotation even on a symmetric component.
@@ -126,9 +136,9 @@ def export_verified(scene, path):
                 v = cq.Vertex.makeVertex(*point)
                 if dist(v.moved(loc).toTuple(), v.moved(otherloc).toTuple()) > 1e-4:
                     raise ValueError(f"STEP placement mismatch: {name}")
-            if len(shape.Solids()) != len(other.Solids()) or any(
-                abs(a-b) > .01 for a, b in zip(_bounds(shape.moved(loc)), _bounds(other.moved(otherloc)))
-            ):
+            count, bounds = measure(shape,loc)
+            othercount, otherbounds = measure(other,otherloc)
+            if count != othercount or any(abs(a-b) > .01 for a,b in zip(bounds,otherbounds)):
                 raise ValueError(f"STEP geometry mismatch: {name}")
         target.replace(path)
     return len(actual)
