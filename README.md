@@ -89,6 +89,26 @@ python -m pcb_revcheck before after --expect expected.json --dfm --json
 
 对已确认需要直连的地焊盘，可在制造规则添加 `[[dfm.ground_exceptions]]`，每条精确写 `ref`、`pad`、`net`、`layer` 和 `reason`。例如 RK3588 背面去耦的地焊盘只绑定指定实例和铜层，同封装其他器件、同一器件其他焊盘或其他铜层仍检查十字热隔离。例外只接受明确直连，目标错误、无同网铺铜或仍为热隔离时会报错。通过的例外和依据会写入报告。
 
+## 物理铜连通与高速电源网检查
+
+`copper` 只读解析多层焊盘、线段、圆弧、过孔和铺铜几何，不依赖 EDA 客户端即可离线核对物理铜连通性、异网间距、丝印压焊盘、源同步高速差分总线和电源去耦回路。
+
+```powershell
+python -m pcb_revcheck copper path/to/project --board Main --rules copper.toml --json
+```
+
+省略 `--rules` 时按默认线宽（0.127 mm）与异网间距（0.15 mm）检查整板未连通飞线、孤立铜段和单层悬空过孔。项目规则文件只含 `[copper]` 表：
+
+| 规则段 | 核查内容 |
+| --- | --- |
+| `[copper]` | `min_clearance_mm` 异网铜间距、`min_track_width_mm` 最小线宽、`min_silk_pad_mm` 丝印到焊盘铜边间距（识别原生 `layerIdReplacements` 图层重映射）、孤立铜与悬空过孔。 |
+| `[[copper.diff_pairs]]` | 差分两腿连通性、对内长度差 `max_skew_mm`、过孔和走线层对称性、接收端跨接终端距 `max_termination_mm`、相邻层参考地覆盖率 `min_ground_coverage`（及跨内层 `min_any_ground_coverage`）、换层过孔到最近回流地孔/地脚距离 `max_return_via_mm`。 |
+| `[[copper.buses]]` | 按 `group` 归组源同步总线（如 ADC LVDS 数据对相对 `DCO` 随路时钟），检查组间长度差 `max_skew_mm`。 |
+| `[[copper.rails]]` | 电源网全连通或关键 `endpoints` 同岛连通、最窄线宽 `min_width_mm`，以及低于 `target_width_mm` 的细颈累计长度 `max_narrow_mm`。 |
+| `[[copper.decoupling]]` | 指定芯片各电源脚到同一连通铜岛上最近去耦电容焊盘的距离 `max_power_mm`，以及电容地端回到芯片地脚的距离 `max_return_mm`。 |
+
+几何线长与相邻参考地覆盖率用于及早暴露缺参考平面、跨层无回流孔、终端过远与电源细颈，不能替代含真实叠层介质和芯片 IBIS 模型的场求解阻抗与时序签核。
+
 ## 复杂芯片建库与规则工厂
 
 用工厂 Skill 的 `datasheet fetch` 和 `datasheet audit` 核对锁定版本的脚表、功能块与机械证据。现有 **RK3588 非 S** 和 **RK806-1** 两份真实配置，前者用于核对 1088 球及复用记录，后者包含 15 个功能单元及 9 窗 EP 钢网草稿参数。
@@ -128,7 +148,7 @@ python -m pcb_revcheck dfm path/to/project --rules tests/fixtures/dfm/defaults.t
 
 - 按位号和焊盘号对比逻辑网络分配。不同版本的内部记录 ID 可以不同。
 - 支持嘉立创/EasyEDA 专业版文件夹工程、`.epcb2` 内嵌封装和复合 ID。按文档及归一化 ID 归并记录，较大 ticket 优先，同票时按 V3 取较大的 client。比较和 DFM 都不修改输入。
-- `compare` 和 `project-review` 不检查物理断线、短路、阻抗或完整生产资料。原改版示例是用于验证网表差异的最小样例，不是可打样项目。
+- `compare` 和 `project-review` 对比焊盘网表变化；物理断线、异网铜间距、参考地回流与去耦细颈用 `copper` 检查，仍不替代完整生产资料与场求解阻抗签核。原改版示例是用于验证网表差异的最小样例，不是可打样项目。
 - 绘图方向和截图方案见 [技术选型](docs/architecture.md)，可运行验收项见 [目标验收表](docs/acceptance.md)。
 
 格式与检查参考 [嘉立创格式 Skill](https://github.com/easyeda/easyeda-format-skill)、[嘉立创工程 Skill](https://github.com/easyeda/easyeda-eprj3-skill) 和 [嘉立创专业版设计规则](https://prodocs.lceda.cn/cn/pcb/design-design-rule/)。

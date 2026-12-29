@@ -43,7 +43,7 @@ def datasheet(argv):
 
 
 def run(argv=None):
-    commands=PROJECT|READ_ONLY|ALIASES.keys()|{"datasheet","cad","dfm","compare"}
+    commands=PROJECT|READ_ONLY|ALIASES.keys()|{"datasheet","cad","dfm","copper","compare"}
     p=argparse.ArgumentParser(prog="eda_factory",description="在项目 Git 主分支做嘉立创工程操作")
     p.add_argument("--root",type=Path,help="包含本 Skill 后端的 pcb-revcheck 仓库")
     p.add_argument("command",choices=sorted(commands))
@@ -62,7 +62,7 @@ def run(argv=None):
         if cmd=="cad":
             from pcb_revcheck.cad_cli import main
             return main(a.args,in_place_only=True)
-        if cmd in {"dfm","compare"}:
+        if cmd in {"dfm","copper","compare"}:
             from pcb_revcheck.cli import main
             return main([cmd,*a.args])
         if cmd=="datasheet":

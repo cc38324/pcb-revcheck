@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
         return _placement(argv[1:])
     if argv[:1] == ["dfm"]:
         return _dfm(argv[1:])
+    if argv[:1] == ["copper"]:
+        return _copper(argv[1:])
     if argv[:1] == ["factory"]:
         from .factory.cli import main as factory_main
 
@@ -46,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
 def _compare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="pcb-revcheck", description="核对两版嘉立创 PCB 的焊盘网络变化",
-        epilog="其他命令：dfm（制造检查）、cad（CAD 查图）、model-fetch（供应商 STEP）、assembly3d（板级三维装配）、factory（锁定资料建库和规则）、workbench（多工程工厂）",
+        epilog="其他命令：dfm（制造检查）、copper（物理铜连通与高速差分/电源网检查）、placement（同网焊盘距离）、cad（CAD 查图）、model-fetch（供应商 STEP）、assembly3d（板级三维装配）、factory（锁定资料建库和规则）、workbench（多工程工厂）",
     )
     parser.add_argument("before", type=Path, help="基线 .eprj3、工程目录或 .epcb2")
     parser.add_argument("after", type=Path, help="新版 .eprj3、工程目录或 .epcb2")
@@ -128,6 +130,57 @@ def _placement(argv: list[str]) -> int:
             print(f"[{tag}] {row['source']} ↔ {row['target']}  {row['net']}  "
                   f"{row['distance_mm']:.3f} mm，上限 {row['max_mm']:g} mm")
     return 0 if ok else 1
+
+
+def _copper(argv: list[str]) -> int:
+    from .copper import check_copper, read_copper_rules
+
+    parser = argparse.ArgumentParser(
+        prog="pcb-revcheck copper",
+        description="离线检查物理铜面连通性、异网间距、高速差分对/源同步总线偏斜与参考地回流、电源网细颈",
+    )
+    parser.add_argument("pcb", type=Path, help=".eprj3、工程目录或 .epcb2")
+    parser.add_argument("--board", help="PCB 文件名（可省略 .epcb2）")
+    parser.add_argument("--rules", type=Path, help="铜面与高速/电源网规则 TOML")
+    parser.add_argument("--json", action="store_true", help="输出 JSON 报告")
+    args = parser.parse_args(argv)
+    try:
+        report = check_copper(args.pcb, args.board, read_copper_rules(args.rules))
+    except (InputError, OSError, UnicodeError) as exc:
+        print(f"无法进行铜面检查：{exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report.as_json(), ensure_ascii=False, indent=2))
+    else:
+        print(f"{report.pcb} 物理铜检查，叠层 {list(report.stack_layers)}，焊盘 {report.pads}，"
+              f"线段 {report.segments}，过孔 {report.vias}，铺铜 {report.pours}")
+        print(f"  已连通多焊盘网络 {report.connected_nets}，单焊盘网络 {report.single_pad_nets}，"
+              f"未连通断点 {len(report.open_links)}")
+        for dp in report.diff_pairs:
+            tag = "通过" if dp.passed else "告警"
+            vs = f"，相对参考 {dp.vs_reference_mm:+.2f} mm" if dp.vs_reference_mm is not None else ""
+            term = f"，终端距 {dp.termination_mm:.2f} mm" if dp.termination_mm is not None else ""
+            print(f"  [差分 {tag}] {dp.name} ({dp.positive}/{dp.negative})  "
+                  f"P={dp.positive_mm:.3f} / N={dp.negative_mm:.3f} mm，对内差 {dp.skew_mm:.3f} mm{vs}，"
+                  f"过孔 {dp.vias_positive}/{dp.vias_negative}{term}，"
+                  f"相邻地覆盖 {dp.adjacent_ground_coverage*100:.1f}%（跨层 {dp.any_ground_coverage*100:.1f}%），"
+                  f"回流地孔距 {dp.return_via_mm:.2f} mm")
+        for rl in report.rails:
+            tag = "通过" if rl.passed else "告警"
+            print(f"  [电源 {tag}] {rl.net}  总长 {rl.total_mm:.2f} mm，"
+                  f"最窄 {rl.min_width_mm or 0:.3f} mm，细颈 {rl.narrow_mm:.2f} mm")
+        if report.decoupling:
+            ok_cnt = sum(1 for d in report.decoupling if d.passed)
+            print(f"  [去耦回路] 已核查 {len(report.decoupling)} 个芯片电源脚，通过 {ok_cnt} 个")
+        for issue in report.issues:
+            other = f" ↔ {issue.other}" if issue.other else ""
+            layer = f"，层 {issue.layer}" if issue.layer is not None else ""
+            where = f"，({issue.location_mm[0]:.3f}, {issue.location_mm[1]:.3f}) mm" if issue.location_mm else ""
+            margin = f"，实测 {issue.measured_mm:.4g}" if issue.measured_mm is not None else ""
+            limit = f"，限值 {issue.limit_mm:.4g}" if issue.limit_mm is not None else ""
+            print(f"  [{issue.code}] {issue.subject}{other}{layer} {issue.message}{margin}{limit}{where}")
+        print(f"铜面与信号检查发现 {len(report.issues)} 项问题" if report.issues else "铜面与信号检查通过")
+    return 0 if report.ok else 1
 
 
 def _dfm(argv: list[str]) -> int:
