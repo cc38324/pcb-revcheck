@@ -2,6 +2,20 @@
 
 离线核对嘉立创 EDA 专业版 PCB 的改版网表和制造约束。比较与制造检查仅使用 Python 标准库，不需要启动 EDA。已有工程可增量修改原生器件和铜，按料号拉取供应商 STEP，并从保存的板框、孔位和上下板面生成装配模型。[增量改板与三维装配 Skill](skills/easyeda-pcb-assembly/SKILL.md)
 
+## 导出 Altium Designer 工程
+
+在本仓库根目录使用 [export_ad.py](export_ad.py)。也可用 `python -m pcb_revcheck export-ad` 调用同一入口。传入原工程 Git 根目录或唯一的 `.eprj3` 索引。先保存并关闭对应的嘉立创编辑窗口，脚本用官方 `lceda-pro` 离线导出，保留其他已打开的会话。
+
+```powershell
+python export_ad.py E:/project/ESP32Projects/BenchScope --check
+python export_ad.py E:/project/ESP32Projects/BenchScope
+python export_ad.py E:/project/Controller-Rev2 --raw
+```
+
+- 在本机 `pcb-revcheck` 根目录也可直接运行 `python export_ad.py`，默认查找相邻的 `ESP32Projects/BenchScope`。在原工程中运行时优先使用当前工程。默认写入工程的 `out/`，重复导出自动加序号，`--out` 可另选目录。
+- [BenchScope 双板校正](pcb_revcheck/benchscope_ad.py)依赖 Shapely 2.1 及以上（可用 `python -m pip install -e ".[altium]"`）和带 Altium 网表功能的 EasyEdaTool。可用环境变量 `EASYEDATOOL` 指定其可执行文件。校验工程内的最新读回、焊盘网络、内层实铜、板框和局部网名，保留现有走线及飞线。打开 `BenchScope.DsnWrk` 或分别打开 Main、Base 的 `.PrjPcb`。层叠假设与已知差异见压缩包中的 README 和 Review 目录。
+- 其他原工程使用 `--raw` 获取官方 `*-AD-original.zip`，仅核对压缩包与 PCB 文档，不套用 BenchScope 的叠层和器件规则。原始导出可能丢失局部网络或异形焊盘信息。各版本均须在 AD 内编译并复核规则后使用。
+
 ## 嘉立创多工程工厂
 
 使用 [easyeda-project-factory](skills/easyeda-project-factory/SKILL.md) 在嘉立创 EDA 专业版原工程中管理派生开发。新建工程时立刻初始化独立 Git 并提交基线。编辑、按功能复用、机械导入和改版在原目录主分支完成，不创建工程镜像、任务分支或额外 worktree。
